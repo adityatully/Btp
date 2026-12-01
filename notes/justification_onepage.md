@@ -22,20 +22,21 @@ CPU-h ÷ workers = wall hours (18 free cores on coe9: 27 CPU-h ≈ 1.5 h).
 | Simulations per move | 256 | Lowest mean on the 32-2048 curve; fewer is 1-2% dearer on s4-s5, more gains nothing (E-110) | (a) |
 | C_PUCT | 1.5 | Lowest mean on 0.5-8 at 256 sims; 0.5 / 1 / 3 / 8 are 1.4 / 1.5 / 1.0 / 2.4% dearer, all level; 8 dearer on s4-s5 (E-117) | (a) |
 | Split-tree extra steps | 4 | 1-8 give identical plans on all 322 val problems (E-118) | (a) |
+| MRCM budget | 2,000,000 | Planner alone 4x / 16x are 5.6% / 8.3% cheaper (E-118); in the search at 900 s 1.003 / 0.991, level; 16x overshoots to 8,382 s; s3 3.4% cheaper at both (E-119) | (b) |
+| Blend partners | 4 | Search: 2 is 1.9% dearer on s4-s5, 8 is 1.3% dearer (level); planner within 0.8% of every droplet (E-118, E-119) | (a) |
 | Verdict threshold | 10% losses | At 5/10/20% no cell becomes a loss; 13 of 46 move between level and beats (E-112) | (c), shown robust |
 
 ## Not justified yet
 
 | Number | Ours | Evidence | Open |
 |---|---|---|---|
-| MRCM budget | 2,000,000 | Planner alone: 4x 5.6%, 16x 8.3% cheaper (mixtures 20%), 2.5x / 8.5x time on mixtures; not saturated (E-118) | Does it pay inside the search at 900 s? |
-| Blend partners | 4 | Planner: within 0.8% of every droplet; saturates at 4 (MRCM base), 6 (plain) (E-118) | Confirm in the search (`leaf_blend8`) |
+| (none left) | | | |
 
 ## Next, in order
 
 | # | Number | Ours | Run | Cost |
 |---|---|---|---|---|
-| 5 | MRCM budget; blend partners in the search | 2,000,000; 4 | `leaf_mrcm_budget4x`, `leaf_mrcm_budget16x`, `leaf_blend2`, `leaf_blend8` on the dev subset, equal-time table | ~4 h on 36 workers |
+| - | (none: every tuned number has evidence, 2026-11-23) | | Optional: J8 weights (~16 h), J3 search rules (~14 h) | |
 
 ## Argued or cited (no run planned)
 

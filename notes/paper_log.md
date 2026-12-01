@@ -2334,6 +2334,24 @@ MRCM's intermediates on val_s2: 4 of 28 covered (chain D4), 5 of 28 (premix D3).
   again). (3) Built as SPEC 0.28 `hint_source: problem` (depth-4 chain in the recipe columns)
   for a copy-test comparison on stages 1–2 against the planner's hints.
 
+### E-119 (2026-11-23) MRCM budget and blend partners inside the search: level at equal time; 2,000,000 and 4 kept as a time trade and a flat optimum; Q-165 closed
+coe9, commit `4e8738c`, dev subset of 110, 900 s CPU, 36 workers: `ablation.py
+runs=leaf_mrcm_budget4x,leaf_mrcm_budget16x,leaf_blend2,leaf_blend8` → `outputs/ablation/night1.jsonl`
+(log `budget.log`); read against the file's v3 run, final cost and cost at the same CPU second.
+- **MRCM budget, final cost.** 4x 0.996 [0.978, 1.011], level; 16x 0.955 [0.923, 0.986], level
+  overall, better on mixtures (0.895, 16 better / 9 worse). But 16x overshoots the cap: mixtures
+  median search 1,322 s, max 8,382 s (v3 901 / 1,161 s); 4x max 3,225 s.
+- **MRCM budget at equal time (900 s).** 4x **1.003**, 16x **0.991** (mixtures 0.987, reaching
+  v3's 900 s cost on 53% vs v3's 97%). By group both: s1-s2 0.988, s3 0.966 (the one gain, the
+  same at 4x and 16x, from 120 s on; CI [0.90, 1.01]), s4-s5 1.013 / 1.009, mixtures 1.022 / 0.987.
+  So the planner's 5.6-8.3% (E-118) does not survive inside the search: the search already
+  reaches most of what a bigger MRCM tree finds, and the bigger tree costs leaves (mixtures
+  median 147 / 2 leaves vs 313). 2,000,000 justified as a time trade (case (b)), with s3's 3.4%
+  stated.
+- **Blend partners.** 2: 1.009 overall, s4-s5 **1.019 worse**; 8: 1.013 level (mixtures 1.046),
+  1.012 at 900 s. Fewer is dearer, more gains nothing: 4 is a flat optimum (case (a)).
+- Q-165 closed: neither change makes method-v3 cheaper at 900 s.
+
 ### E-118 (2026-11-22) Planner curves (J6): split-tree extra steps flat; blend partners 4 near saturation; the MRCM budget does not saturate (16x 8.3% cheaper, mixtures 20%)
 coe9, commit `d338c99`, val sets (322 problems), plain and MRCM bases: `justify_planner.py`
 curves → `outputs/ablation/j6.jsonl` (logs `curves_plain.log`, `curves_mrcm.log`); read with
