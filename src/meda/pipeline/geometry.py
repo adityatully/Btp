@@ -107,6 +107,7 @@ class GridPlatform:
     move_rule: str
     diagonal_rule: str
     turns: bool
+    splits: bool
     footprints: tuple[SizeRule, ...]
     mixer_library: tuple[SizeRule, ...]
 
@@ -140,6 +141,8 @@ class GridPlatform:
             bad("move_rule must be 'uniform' or 'extent'")
         if not isinstance(self.turns, bool):
             bad("turns must be true or false")
+        if not isinstance(self.splits, bool):
+            bad("splits must be true or false")
         if self.diagonal_rule not in ("max", "sum"):
             bad("diagonal_rule must be 'max' or 'sum'")
         for table in ("footprints", "mixer_library"):
@@ -221,6 +224,20 @@ class GridPlatform:
         r, c = anchor
         h, w = shape
         return sorted({(r + dr, c + dc) for dr in (0, h - w) for dc in (0, w - h)})
+
+    def half(self, volume: int) -> Shape | None:
+        """The shape of each half if a droplet of `volume` may split on its way (0.56, D-102:
+        `splits` on, an even volume; two equal halves only, as Nakamura et al. 2026's 2 -> 1 + 1),
+        else None."""
+        if not self.splits or volume < 2 or volume % 2:
+            return None
+        return self.footprint(volume // 2)
+
+    def piece_anchors(self, anchor: Cell, shape: Shape, half: Shape) -> tuple[Cell, Cell]:
+        """Anchors of the two halves of a `shape` droplet at `anchor`: its top-left and
+        bottom-right corners (for 1 x 2: its two cells; for 2 x 2: its two rows)."""
+        r, c = anchor
+        return (r, c), (r + shape[0] - half[0], c + shape[1] - half[1])
 
     def can_turn(self, shape: Shape) -> bool:
         """Whether the router may turn a droplet of `shape` (`turns` on, not square)."""

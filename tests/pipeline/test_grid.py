@@ -31,6 +31,7 @@ from meda.pipeline.run_check import (
     RunIssue,
     RunRule,
     _check_motion,
+    _check_splits,
     check_run,
     run_metrics,
     validate_run,
@@ -541,3 +542,89 @@ def test_remainder_keeps_its_parents_exemption() -> None:
     # a part that moves off is not a remainder: it keeps its own window only
     other = Body(5, (1, 1), 1, 2, ((5, 5), (6, 6)), INF, "mix", dest=8, parent=3, droplet=0)
     assert exempt_until(part, other, gp, bodies | {5: other}) == exempt_until(part, other, gp)
+
+
+# ---------------------------------------------------------------- splitting on the way (0.56)
+
+
+def _split_route(grid: list[str]) -> tuple[ChipState, frozenset[tuple[int, int]]]:
+    h, w, dead, start, target = nakamura_reference.parse(grid)
+    chip_ = Chip("nakamura", h, w, {}, (), (), dead, Rect(0, 0, h, w))
+    st = ChipState(chip_, replace(GP, grid=(h, w), turns=True, splits=True))
+    res = AStarRouter().route([RouteRequest(1, (1, 2), 2, start, target, 0, to_waste=True)], st)
+    assert res.ok
+    return st, dead
+
+
+def test_splitting_is_off_by_default_and_only_for_even_volumes() -> None:
+    assert not GP.splits and GP.half(2) is None
+    gp = replace(GP, splits=True)
+    assert gp.half(1) is None and gp.half(3) is None
+    assert gp.half(2) == (1, 1) and gp.half(4) == (1, 2)
+    assert gp.piece_anchors((5, 5), (2, 2), (1, 2)) == ((5, 5), (6, 5))
+
+
+def test_split_halves_on_the_dijkstra_papers_chips() -> None:
+    """D-102: a 1 x 2 droplet may split 2 -> 1 + 1 as it leaves and merge at the goal. Routed
+    one half after the other, it lands between the paper's joint optimum (which may also split
+    and merge mid-way) and the route without splitting, on every chip; the halves pass the
+    checker's motion and split rules."""
+    paper_split = [8, 7, 9, 10, 15]
+    no_split = [10, 11, 14, 16, 24]
+    got = []
+    for grid in nakamura_reference.PAPER_GRIDS.values():
+        st, dead = _split_route(grid)
+        issues: list[str] = []
+        note = issues.append
+        for b in st.bodies.values():
+            _check_motion(b, st.gp, lambda rule, msg, note=note: note(msg), dead)
+        _check_splits(list(st.bodies.values()), st.bodies, st.gp, lambda r, m, note=note: note(m))
+        assert not issues, issues
+        assert sorted(st.bodies) == [-4, -3, 1]
+        got.append(st.bodies[1].arrival)
+    assert got == [9, 9, 10, 11, 17]
+    assert all(p <= g < n for p, g, n in zip(paper_split, got, no_split, strict=True))
+
+
+def test_halves_keep_apart_until_they_merge() -> None:
+    """After the split tick the halves keep the spacing from each other, until one tick before
+    the first reaches its goal; the checker catches a half that moves before the split ends,
+    and halves that end away from the goal."""
+    st, _ = _split_route(nakamura_reference.PAPER_GRIDS["exp1"])
+    a, b, whole = st.bodies[-3], st.bodies[-4], st.bodies[1]
+    first = min(a.arrival, b.arrival)
+    assert first < whole.start  # one half waits at the goal for the other
+    for t in range(a.start + st.gp.split_ticks, first - 1):
+        ra, rb = a.rect(t), b.rect(t)
+        assert ra is not None and rb is not None and ra.gap(rb) >= st.gp.spacing, t
+    bodies = dict(st.bodies)
+    issues: list[str] = []
+    early = replace(a, path=(a.path[0], a.path[2], *a.path[2:]))
+    bodies[a.id] = early
+    _check_splits(
+        list(bodies.values()), bodies, replace(st.gp, split_ticks=2), lambda r, m: issues.append(m)
+    )
+    assert any("before its split ends" in m for m in issues)
+    issues.clear()
+    bodies[a.id] = replace(a, path=(*a.path, a.path[-1]), end=a.end)
+    bodies[1] = replace(whole, path=((whole.path[0][0] + 1, whole.path[0][1]),))
+    _check_splits(list(bodies.values()), bodies, st.gp, lambda r, m: issues.append(m))
+    assert any("do not end at its goal" in m for m in issues)
+
+
+def test_val_plans_with_splitting_run_and_validate() -> None:
+    """Executor runs with splitting on (30 x 30, turns on): every run validates, droplets do
+    split, and no run is longer than the same plan without splitting on these problems."""
+    w = _weights()
+    gp = replace(GP, grid=(30, 30), turns=True, splits=True)
+    splits = 0
+    for inst in BenchmarkSet.read("val_s3_v2", BENCHMARKS_DIR).instances[:2]:
+        dag = ShareSolver(w).solve(inst).dag
+        assert dag is not None
+        g, c = grid_opgraph(dag, inst, gp), layout(inst, gp)
+        run = GridExecutor(gp).run(g, c)
+        validate_run(run, g, c, gp)
+        splits += sum(b.id < 0 for b in run.bodies) // 2
+        plain = GridExecutor(replace(gp, splits=False)).run(g, c)
+        assert run_metrics(run, g, c, gp).makespan <= run_metrics(plain, g, c, gp).makespan
+    assert splits > 0

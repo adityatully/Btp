@@ -98,6 +98,36 @@ def split_window(shape: Shape, gp: GridPlatform) -> int:
     return (max(shape) + gp.spacing + 1) * slowest
 
 
+def piece_ids(body_id: int) -> tuple[int, int]:
+    """Ids of the two halves of body `body_id` when it splits on its way (0.56): negative, so
+    they never meet an id the executor hands out."""
+    return -2 * body_id - 1, -2 * body_id - 2
+
+
+def whole_of(body_id: int) -> int | None:
+    """The body a half belongs to (it merges into it at the goal), or None if not a half."""
+    return (-body_id - 1) // 2 if body_id < 0 else None
+
+
+def twins(a: Body, b: Body) -> bool:
+    """Whether `a` and `b` are the two halves of one split."""
+    return a.id != b.id and whole_of(a.id) is not None and whole_of(a.id) == whole_of(b.id)
+
+
+def twin_window(a: Body, b: Body, gp: GridPlatform) -> int:
+    """Ticks two halves are exempt from each other after the split: `split_ticks` if they
+    start side by side (Nakamura et al. 2026: after the split the pieces are apart), else, if
+    their footprints start overlapping, the split window of a half."""
+    ra, rb = at(a.path[0], a.shape_at(0)), at(b.path[0], b.shape_at(0))
+    return gp.split_ticks if ra.gap(rb) >= 0 else split_window(a.shape, gp)
+
+
+def exempt_from(a: Body, b: Body) -> float:
+    """The pair is exempt again from this tick on (0.56): two halves from one tick before the
+    first of them reaches its goal, as they merge there; else never (INF)."""
+    return min(a.arrival, b.arrival) - 1 if twins(a, b) else INF
+
+
 def exempt_until(
     a: Body, b: Body, gp: GridPlatform, bodies: Mapping[int, Body] | None = None
 ) -> float:
@@ -129,6 +159,10 @@ def _shrunk_from(b: Body, bodies: Mapping[int, Body]) -> Body | None:
 def _pair_until(a: Body, b: Body, gp: GridPlatform) -> float:
     if a.dest is not None and a.dest == b.dest:
         return INF
+    if whole_of(a.id) == b.id or whole_of(b.id) == a.id:
+        return INF  # a half and the droplet it merges into
+    if twins(a, b):
+        return a.start + twin_window(a, b, gp)
     same = (
         (a.droplet is not None and a.droplet == b.droplet) or a.parent == b.id or b.parent == a.id
     )
@@ -141,8 +175,8 @@ def _pair_until(a: Body, b: Body, gp: GridPlatform) -> float:
 def exempt(
     a: Body, b: Body, t: int, gp: GridPlatform, bodies: Mapping[int, Body] | None = None
 ) -> bool:
-    """Whether the pair is exempt from spacing at tick `t` (see `exempt_until`)."""
-    return t < exempt_until(a, b, gp, bodies)
+    """Whether the pair is exempt from spacing at tick `t` (see `exempt_until`, `exempt_from`)."""
+    return t < exempt_until(a, b, gp, bodies) or t >= exempt_from(a, b)
 
 
 @dataclass(frozen=True, slots=True)
@@ -211,7 +245,8 @@ class RouteRequest:
 
 @dataclass(frozen=True, slots=True)
 class RouteResult:
-    """`paths[i]` for request i (empty if the call failed); `failed`: index of the first
+    """`paths[i]` for request i (empty if the call failed; for a trip made as two halves,
+    0.56, the merged droplet's path from the merge on); `failed`: index of the first
     request without a path; `ticks`: the latest arrival minus the earliest release;
     `shapes[i]`: request i's footprint per tick if it turns (else empty, see `Body.shapes`)."""
 
@@ -234,6 +269,13 @@ class AStarRouter:
         shapes: list[tuple[Shape, ...]] = []
         for i, req in enumerate(requests):
             found, why = self._one(req, scratch)
+            split = self._split(req, scratch)
+            if split is not None and (found is None or split[1] < req.release + len(found[0]) - 1):
+                scratch = split[0]
+                body = scratch.bodies[req.body_id]
+                paths.append(body.path)
+                shapes.append(())
+                continue
             if found is None:
                 return RouteResult(False, (), i, 0, why)
             path, shp = found
@@ -242,14 +284,63 @@ class AStarRouter:
             _reserve(req, path, scratch, shp)
         state.bodies = scratch.bodies
         state.regions = scratch.regions
-        return _done(requests, paths, shapes)
+        return _done(requests, [scratch.bodies[r.body_id] for r in requests], paths, shapes)
+
+    def _split(self, req: RouteRequest, state: ChipState) -> tuple[ChipState, int] | None:
+        """The trip of `req` as two halves (0.56, D-102), if its volume may split: they leave
+        from the corners of its footprint at the release, the first move of each landing no
+        sooner than `split_ticks` after it, are routed one after the other (both orders tried, the
+        earlier merge kept), and merge at the
+        corners of the goal footprint when the later one arrives. Returns a state with both
+        halves and the merged droplet reserved, and the merge tick; None if a half has no path
+        or the goal is not free for the whole droplet then."""
+        half = state.gp.half(req.volume)
+        if half is None:
+            return None
+        best: tuple[ChipState, int] | None = None
+        for order in ((0, 1), (1, 0)):  # the first half routed may block the second: try both
+            got = self._halves(req, state, half, order)
+            if got is not None and (best is None or got[1] < best[1]):
+                best = got
+        return best
+
+    def _halves(
+        self, req: RouteRequest, state: ChipState, half: Shape, order: tuple[int, int]
+    ) -> tuple[ChipState, int] | None:
+        st = state.copy()
+        ids = piece_ids(req.body_id)
+        srcs = state.gp.piece_anchors(req.source, req.shape, half)
+        goals = state.gp.piece_anchors(req.goal, req.shape, half)
+        pieces: list[Body] = []
+        for k in order:
+            pid, src, goal = ids[k], srcs[k], goals[k]
+            preq = replace(
+                req, body_id=pid, shape=half, volume=req.volume // 2, source=src, goal=goal,
+                role="piece", to_waste=False,
+            )  # fmt: skip
+            found, _ = self._one(preq, st, first=state.gp.split_ticks)
+            if found is None:
+                return None
+            _reserve(preq, found[0], st, found[1])
+            pieces.append(st.bodies[pid])
+        merge = max(p.arrival for p in pieces)
+        for p in pieces:
+            st.end_body(p.id, merge)
+        whole = replace(req, source=req.goal, release=merge)
+        found, _ = self._one(whole, st)
+        if found is None or len(found[0]) != 1:
+            return None
+        _reserve(whole, found[0], st)
+        return st, merge
 
     # ---- one request
     def _one(
-        self, req: RouteRequest, state: ChipState
+        self, req: RouteRequest, state: ChipState, first: int = 1
     ) -> tuple[tuple[tuple[Cell, ...], tuple[Shape, ...]] | None, str]:
         """A fastest path for `req` with every body in `state` reserved: anchors per tick and,
-        if it turns, footprints per tick (empty if not); or None and why."""
+        if it turns, footprints per tick (empty if not); or None and why. `first`: its first
+        move from the source lands no sooner than this many ticks after the release (a half
+        leaving a split, 0.56)."""
         chip, gp = state.chip, state.gp
         h, w = req.shape
         rows, cols = chip.height - h + 1, chip.width - w + 1
@@ -278,6 +369,8 @@ class AStarRouter:
         # droplets still on the chip from the tick before the release, with their exemptions
         others = [b for b in state.bodies.values() if b.id != req.body_id and b.end >= req.release]
         until = {b.id: exempt_until(probe, b, gp, state.bodies) for b in others}
+        # a half may close in on its twin once the twin is one tick from its goal (they merge)
+        after = {b.id: (b.arrival - 1 if twins(probe, b) else INF) for b in others}
         regions = [g for g in state.regions if g.owner != req.dest]
         static = state.static_grid()
         big_h, big_w = static.shape
@@ -323,7 +416,7 @@ class AStarRouter:
                     if b.end < t - 1 or b.start > t + 1:
                         continue
                     for u in (t - 1, t, t + 1):
-                        if min(t, u) < until[b.id]:
+                        if min(t, u) < until[b.id] or min(t, u) >= after[b.id]:
                             continue
                         rect = b.rect(u)
                         if rect is not None:
@@ -365,6 +458,8 @@ class AStarRouter:
                     if 0 <= nr < big_h and 0 <= nc < big_w:
                         steps.append((nr, nc, 1 - o, morph))
             for nr, nc, no, k in steps:
+                if (r, c, o) == (*req.source, 0) and t + k < t0 + first:
+                    k = t0 + first - t  # the split holds it until then
                 key = (nr, nc, no, t + k)
                 if key in came or dist[nr, nc] < 0 or bad(t + k, no)[nr, nc]:
                     continue
@@ -429,15 +524,12 @@ def _reserve(
 
 def _done(
     requests: list[RouteRequest],
+    bodies: list[Body],
     paths: list[tuple[Cell, ...]],
     shapes: list[tuple[Shape, ...]] | None = None,
 ) -> RouteResult:
-    ticks = (
-        max(r.release + len(p) - 1 for r, p in zip(requests, paths, strict=True))
-        - min(r.release for r in requests)
-        if requests
-        else 0
-    )
+    """The result; `bodies[i]` carries request i (it arrives at `arrival`)."""
+    ticks = max(b.arrival for b in bodies) - min(r.release for r in requests) if requests else 0
     return RouteResult(True, tuple(paths), None, ticks, "", tuple(shapes or ()))
 
 
@@ -539,7 +631,7 @@ class FreeRouter:
                 path = _straight(req.source, req.goal, best)
             paths.append(path)
             _reserve(req, path, state)
-        return _done(requests, paths)
+        return _done(requests, [state.bodies[r.body_id] for r in requests], paths)
 
     @staticmethod
     def _descend(req: RouteRequest, dist: np.ndarray, gp: GridPlatform) -> tuple[Cell, ...]:

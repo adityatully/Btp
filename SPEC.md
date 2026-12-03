@@ -1,6 +1,13 @@
 # MEDA Design Automation — Codebase Specification
 
-Version 0.55 · 2026-11-18
+Version 0.56 · 2026-12-04
+
+Changes in 0.56 (splitting on the way, D-102, plan 8.6 part 2b): `GridPlatform.splits` (default
+false, so no default physical assumption changes yet); with it, A* may make a trip of an
+even-volume droplet as two equal halves that leave from the corners of its footprint and merge
+at the goal (14.8), and the checker checks splits (14.10). New body role "piece" (the halves,
+negative ids). `RouteResult.paths[i]` of a split trip is the merged droplet's path from the
+merge.
 
 Changes in 0.55 (routing benchmark, plan 8.6 step 4): `pipeline/route_bench.py` saves the
 router calls of executor runs (`RecordingRouter`, `RouteCall`; 14.8), so a learned router can
@@ -2553,6 +2560,25 @@ the supervisor's Dijkstra router can replace the classical one.
   once). Spacing (14.6) is a mask, never a penalty. Search horizon
   `route_horizon` ticks after `release` (default 4 (H + W) times the droplet's slowest move);
   beyond it the request fails.
+  **Splits** *(0.56, D-102)*: with `splits: true` a droplet of even volume v may make its trip
+  as two halves of v / 2 (`GridPlatform.half`: the footprint of v / 2), Nakamura et al. 2026's
+  2 -> 1 + 1 generalised to equal halves; never into more pieces or unequal ones. The halves
+  appear at the release at the top-left and bottom-right corners of the droplet's footprint
+  (`piece_anchors`; for 1 x 2 its two cells, for 2 x 2 its two rows); the first move of each
+  lands no sooner than `split_ticks` after the release (the paper's split: one unit, each
+  piece moving at most one cell). They are routed one after the other with the first reserved
+  (both orders are tried, the earlier merge kept) to the same corners of the goal footprint,
+  and merge when the later arrives: both halves end then and the droplet, whole, starts there
+  (its own body id; the halves get `piece_ids`, negative). Spacing between the two halves:
+  exempt for `split_ticks` after the split if they start side by side (else for a half's
+  `split_window`), and again from one tick before the first reaches its goal (`exempt_from`);
+  in between they keep `spacing` (the paper: pieces stay at least 2 apart). A half and its
+  droplet are always exempt; against everything else a half has its droplet's exemptions
+  (same dest, droplet, parent). The router takes the split when the droplet is whole at the
+  goal sooner than by the plain path. Splitting mid-way or merging before the goal (which the
+  paper's joint search also allows) is not modelled: on the paper's five chips the split route
+  takes 9, 9, 10, 11, 17 units against its optimum 8, 7, 9, 10, 15 and 10, 11, 14, 16, 24
+  without splitting (tested).
 - **All or nothing:** a call either reserves every requested path or none.
 - **Measuring stick** *(0.48, D-89)*: `FreeRouter` gives each request a shortest path on the
   empty chip (dead cells only: `free_distances`), ignoring every other droplet, module and the
@@ -2613,6 +2639,11 @@ naming the instance and every broken rule:
    dead cell (0.51), and stays on the chip. A turn (0.50, 0.51) lands in the other orientation
    at one of `turn_anchors`, no sooner than `morph_ticks` after the droplet reached its place;
    only a droplet that is not square turns; a droplet starts and ends in its own shape.
+   Splits (0.56): a droplet whose halves exist has exactly two, each of half its volume and
+   `half` shape; they start together at `piece_anchors` of a footprint, neither moves before
+   `split_ticks`, they end at `piece_anchors` of the droplet's goal footprint, and the droplet
+   starts there when the later arrives. Halves are not inputs of ops; their moves count in
+   `travel_ticks`, `transit_ticks` and `trip_floor`.
 2. **Spacing and obstacles:** 14.6's spacing in space and time between droplets, and against
    other modules and their rings, dead cells; only the stated exceptions.
 3. **Operations:** each op's inputs are in its module (or on its detector) at its start; its
@@ -2633,7 +2664,7 @@ version, doc §6); `peak_cells` (cells covered by droplets, rings and modules at
 `route_failures`; `detector_wait`.
 
 **Not in M11** (later, each behind config): contamination and washing (M12), morphing into
-other shapes than the turn (0.50) and splitting on the way (D-90 part 2, Q-153), mixer size by volume, a storage region,
+other shapes than the turn (0.50), splits other than into two equal halves at the source (0.56, D-102), mixer size by volume, a storage region,
 heaters and incubation, electrode wear, split error, mixing during transport (15).
 
 **Time base.** 1 tick = one move of a 1 x 1 droplet by one cell in any of 8 directions (the unit

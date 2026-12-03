@@ -35,7 +35,7 @@ import numpy as np
 from meda.pipeline.executor import Run
 from meda.pipeline.geometry import Cell, Chip, GridPlatform, Rect, Shape, at
 from meda.pipeline.opgraph import OpGraph, OpKind
-from meda.pipeline.router import INF, Body, exempt, free_distances, turn_distances
+from meda.pipeline.router import INF, Body, exempt, free_distances, turn_distances, whole_of
 from meda.pipeline.schedule import peak, stored_intervals
 
 
@@ -145,6 +145,47 @@ def _check_motion(
         held = i
 
 
+def _check_splits(
+    bodies: list[Body],
+    by_id: dict[int, Body],
+    gp: GridPlatform,
+    bad: Callable[[RunRule, str], None],
+) -> None:
+    """Rule 1 for trips made as two halves (0.56, D-102): a droplet of a volume that may split
+    has exactly two halves of half its volume and `gp.half` shape; they start together at the
+    corners of its footprint (`piece_anchors`), the first move of each lands no sooner than
+    `split_ticks` after the split, and they end at the corners of its goal footprint, where the
+    droplet appears whole when the later one arrives."""
+    halves: dict[int, list[Body]] = defaultdict(list)
+    for b in bodies:
+        w = whole_of(b.id)
+        if w is not None:
+            halves[w].append(b)
+    for wid, ps in halves.items():
+        whole = by_id.get(wid)
+        if whole is None or len(ps) != 2:
+            bad(RunRule.CONTINUITY, f"body {wid} has {len(ps)} halves and no whole droplet")
+            continue
+        a, b = sorted(ps, key=lambda x: -x.id)
+        half = gp.half(whole.volume)
+        if half is None or any(p.shape != half or 2 * p.volume != whole.volume for p in ps):
+            bad(RunRule.CONTINUITY, f"body {wid} (volume {whole.volume}) may not split this way")
+            continue
+        if a.start != b.start or (a.path[0], b.path[0]) != gp.piece_anchors(
+            a.path[0], whole.shape, half
+        ):
+            bad(RunRule.CONTINUITY, f"the halves of body {wid} do not start as one droplet")
+        if (a.path[-1], b.path[-1]) != gp.piece_anchors(whole.path[0], whole.shape, half):
+            bad(RunRule.CONTINUITY, f"the halves of body {wid} do not end at its goal")
+        merge = max(a.arrival, b.arrival)
+        if whole.start != merge or a.end != merge or b.end != merge:
+            bad(RunRule.CONTINUITY, f"the halves of body {wid} do not merge at tick {merge}")
+        for p in ps:
+            moved = next((i for i, x in enumerate(p.path) if x != p.path[0]), None)
+            if moved is not None and moved < gp.split_ticks:
+                bad(RunRule.CONTINUITY, f"half {p.id} moves before its split ends")
+
+
 def _beside_dead(rect: Rect, dead: frozenset[Cell]) -> bool:
     """Whether a dead cell lies next to a cell of `rect` in a cardinal direction."""
     return any(
@@ -181,9 +222,10 @@ def check_run(run: Run, graph: OpGraph, chip: Chip, gp: GridPlatform) -> list[Ru
                 bad(RunRule.SPACING, f"body {b.id} covers a dead cell at {p}")
         if b.end != INF and b.end <= b.start:
             bad(RunRule.CONTINUITY, f"body {b.id} ends before it starts")
+    by_id = {b.id: b for b in bodies}
+    _check_splits(bodies, by_id, gp, bad)
     # ---- 2. spacing between droplets: a pair is checked at the ticks where either moves,
     # appears, or the other changes (a still pair stays as it was)
-    by_id = {b.id: b for b in bodies}
     alive_at: dict[int, list[Body]] = defaultdict(list)
     for b in bodies:
         for t in range(b.start, _last_tick(b, horizon) + 1):
@@ -247,7 +289,7 @@ def check_run(run: Run, graph: OpGraph, chip: Chip, gp: GridPlatform) -> list[Ru
                 bad(RunRule.OPERATIONS, f"op {o.id} takes before op {pred}")
     inputs_of: dict[int, list[Body]] = defaultdict(list)
     for b in bodies:
-        if b.dest is not None:
+        if b.dest is not None and b.role != "piece":
             inputs_of[b.dest].append(b)
     for o in graph.ops:
         r = rec[o.id]
@@ -305,6 +347,8 @@ def check_run(run: Run, graph: OpGraph, chip: Chip, gp: GridPlatform) -> list[Ru
         if d.takes and sum(d.takes) != d.volume:
             bad(RunRule.VOLUME, f"droplet {i}: takes {d.takes} do not sum to {d.volume}")
     for b in bodies:
+        if b.role == "piece":
+            continue  # merges into its droplet (checked with the splits)
         if b.role in ("mix",) or (b.end == INF and b.role == "stored"):
             if b.role == "stored":
                 bad(RunRule.VOLUME, f"body {b.id} is still on the chip at the end")
@@ -368,7 +412,7 @@ def run_metrics(run: Run, graph: OpGraph, chip: Chip, gp: GridPlatform) -> RunMe
     travel = transit = floor = cell_ticks = 0
     dists: dict[tuple[Shape, Cell], np.ndarray] = {}
     for b in run.bodies:
-        if b.role in ("move", "mix", "detect") and len(b.path) > 1:
+        if b.role in ("move", "mix", "detect", "piece") and len(b.path) > 1:
             travel += sum(p != q for p, q in pairwise(b.path))
             transit += len(b.path) - 1
             key = (b.shape, b.path[-1])

@@ -11,7 +11,8 @@ outcome ("ok", "deadlock" or "error") and the calls (`RouteCall.to_json`). With 
     uv run python scripts/route_bench.py summary=outputs/route_bench/val.jsonl
 
 Arguments are key=value: `sets`, `limit` per set, `min_targets`, `producers` (comma list, default
-all), `methods`, `sizes`, `units`, `turns` (0/1), `check`, `workers`, `out`, as `grid_time.py`.
+all), `methods`, `sizes`, `units`, `turns`, `splits` (0/1), `check`, `workers`, `out`, as
+`grid_time.py`.
 The summary gives per platform: runs, calls, requests per call, A* failures and time per call.
 """
 
@@ -131,6 +132,8 @@ def main(argv: list[str]) -> None:
     moves: dict[str, Any] = {}
     if "turns" in args:
         moves["turns"] = args["turns"] == "1"
+    if "splits" in args:
+        moves["splits"] = args["splits"] == "1"
     opts = {
         "methods": args["methods"].split(",") if "methods" in args else list(st.FAST),
         "method": False,

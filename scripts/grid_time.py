@@ -27,7 +27,7 @@ Arguments are key=value: `sets` (comma list, default the six test sets), `limit`
 of D-89; 2: also `free_turn_makespan` and `free_split_makespan`, D-91; default 0),
 `min_targets` (only problems with at least that many targets), `move_rule` and
 `diagonal_rule` (override the platform's speed model, L-21), `turns` (0/1: whether A* may turn
-droplets, 0.50), `workers`, `out`.
+droplets, 0.50), `splits` (0/1: whether it may split them, 0.56), `workers`, `out`.
 """
 
 from __future__ import annotations
@@ -312,6 +312,8 @@ def main(argv: list[str]) -> None:
     moves: dict[str, Any] = {k: args[k] for k in ("move_rule", "diagonal_rule") if k in args}
     if "turns" in args:
         moves["turns"] = args["turns"] == "1"
+    if "splits" in args:
+        moves["splits"] = args["splits"] == "1"
     sets = args["sets"].split(",") if "sets" in args else list(st.SETS)
     limit = int(args["limit"]) if "limit" in args else None
     opts = {
