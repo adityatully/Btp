@@ -1500,6 +1500,22 @@ Format: date · decision · alternatives considered · why · evidence.
   8-290x the time); lookahead saturates at k = 1 (k = 2 is 0.16% cheaper, under the 0.5% line); the 4 order rules often give only 2 distinct
   orders, and on val_s4-001 a random third order is 4.2% cheaper than every rule.
 
+- **D-102 (2026-12-04) Routing physics settled: splitting 2 -> 1 + 1 only, chip sizes, Elfar
+  degradation (Q-153, Q-155; user: "ya we do this").** (a) Splitting is option B of Q-153: a
+  droplet may split only as the Dijkstra paper does, into two equal halves, once on the way,
+  merging at the goal; no repeated halving (A) or splits into any sizes (C). Reasons: it is the
+  published model we already match (E-99, D-93); it gives most of the gain there (20-50%
+  faster on the paper's chips); equal halves are the accurate split on MEDA, and repeated or
+  unequal splits add volume error; one droplet becomes at most two agents for MARL. A stays a
+  possible ablation if B's gain turns out small. The pieces' gap is the existing split window
+  (14.10). (b) Chip size: 60 x 60 stays the default, the 30-100 sweep is the scaling study; 60 x 30
+  joins if that is the real MEDA prototype's size (to check in the literature). (c) Degradation
+  model: Elfar et al., TCAD 41(8) 2022 (force tau^(2n/c), move success = mean force over the
+  frontier set, b-bit health sensing), fitted on fabricated chips; Liang et al. ICML 2021's
+  tau^floor(n/50) is not used. Decided by the user before the supervisor talk; Tom is asked
+  only whether he objects. Next: plan 8.6 part 2b (the split in router, executor and checker),
+  then the gym (step 5).
+
 ## 4. Experiments and results
 
 ### E-1 (2026-10-13) Exact search on the hand-checked cases (M5)
@@ -2351,6 +2367,27 @@ runs=leaf_mrcm_budget4x,leaf_mrcm_budget16x,leaf_blend2,leaf_blend8` → `output
 - **Blend partners.** 2: 1.009 overall, s4-s5 **1.019 worse**; 8: 1.013 level (mixtures 1.046),
   1.012 at 900 s. Fewer is dearer, more gains nothing: 4 is a flat optimum (case (a)).
 - Q-165 closed: neither change makes method-v3 cheaper at 900 s.
+
+### E-120 (2026-12-04) Splitting on the way (2 -> 1 + 1, D-102): about 60% of the paper's gain on its chips; up to 22% shorter runs on our plans
+
+Mac, uncommitted working tree after `fa5778b`, SPEC 0.56 (`splits: true`, turns on; tests in
+`tests/pipeline/test_grid.py`; scratch scripts for the run sample). Halves leave from the corners
+of the footprint and merge at the goal, routed one after the other, both orders tried.
+- **The Dijkstra paper's five chips** (Nakamura et al. 2026, Figs. 8-12, 1 x 2 droplet): split
+  route 9, 9, 10, 11, 17 units; the paper's joint optimum with splitting 8, 7, 9, 10, 15;
+  without splitting 10, 11, 14, 16, 24. We get 19 of its 31 units of gain (61%). The rest
+  needs the two halves planned together (the paper searches pairs of cells) or splitting and
+  merging mid-way; a learned joint router could take it. With only the first order tried,
+  exp2 found no split at all (the first half moved where the second could not get clear of it
+  in the split tick).
+- **Executor runs** (sharing-pass plans of val_s3-s5_v2, first 3 each, 30 x 30 and 60 x 60,
+  u5): all 18 validate with splitting on. Makespan with / without: 30 x 30: 369/384, 260/294,
+  402/460, 223/223, 503/554, 278/283, 241/241, 356/356, 200/220; 60 x 60: 534/550, 340/434,
+  635/766, 286/286, 777/839, 396/416, 392/392, 486/486, 330/379. Shorter on 11 of 18, up to
+  22% (val_s3-001, 60 x 60), never longer here; 1-32 splits per run. Routing time up to ~4x
+  (val_s3-002, 60 x 60: 3.5 s -> 13.3 s), from routing both halves in both orders.
+- Not yet measured: the pilot sets (s4-s5 with >= 8 targets, `grid_time.py splits=1`) against
+  E-98, and splitting under the A* replanning baseline of the gym.
 
 ### E-118 (2026-11-22) Planner curves (J6): split-tree extra steps flat; blend partners 4 near saturation; the MRCM budget does not saturate (16x 8.3% cheaper, mixtures 20%)
 coe9, commit `d338c99`, val sets (322 problems), plain and MRCM bases: `justify_planner.py`
