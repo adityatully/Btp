@@ -263,6 +263,11 @@ depth 2 is 10-18× faster but 7-10% dearer, parked (D-44). *Round 3 done 2026-10
 
 Written from `notes/paper_log.md`.
 
+- **7.1 Setup (D-103):** `paper/` with IEEEtran journal (TCAD), Tectonic build, Skim viewer.
+  *Done 2026-12-04: skeleton builds (`make` in `paper/`).* Next: the outline (claim,
+  contributions, figure and table list with their E-IDs), then the venue choice (TCAD direct
+  or the ESWEEK journal track).
+
 ### Phase 8. Execution: scheduling, routing, washing (D-84, 2026-11-12)
 
 Design: SPEC 14 (harness) from the user's execution document. The question every step serves

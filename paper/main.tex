@@ -1,0 +1,54 @@
+% Target: IEEE Transactions on Computer-Aided Design (TCAD), regular paper.
+% Build: `make` in this folder (Tectonic). Every number comes from a generated table in
+% tables/ or carries a comment naming its paper-log ID (E-/D-) in notes/paper_log.md.
+\documentclass[journal]{IEEEtran}
+
+\usepackage{amsmath}
+% Times text and math, as IEEE prints it (Tectonic runs XeTeX, so the IEEEtran default
+% Times does not load on its own).
+\usepackage{newtxmath}
+\usepackage{fontspec}
+\setmainfont{texgyretermes}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic]
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{cite}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{figs/}}
+
+% \todo{...} marks unfinished text; it shows in red in the PDF.
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+
+\begin{document}
+
+\title{\todo{Title}}
+
+\author{\todo{Authors}%
+\thanks{\todo{Affiliations and funding.}}}
+
+\markboth{IEEE Transactions on Computer-Aided Design of Integrated Circuits and Systems}%
+{\todo{Short title}}
+
+\maketitle
+
+\begin{abstract}
+\todo{Abstract.}
+\end{abstract}
+
+\begin{IEEEkeywords}
+\todo{Keywords.}
+\end{IEEEkeywords}
+
+\input{sections/intro}
+\input{sections/background}
+\input{sections/method}
+\input{sections/experiments}
+\input{sections/related}
+\input{sections/conclusion}
+
+% The bibliography is switched on with the first \cite (an empty one does not build).
+% \bibliographystyle{IEEEtran}
+% \bibliography{refs}
+
+\end{document}

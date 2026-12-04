@@ -1,0 +1,7 @@
+main.pdf
+*.log
+*.synctex.gz
+*.aux
+*.bbl
+*.blg
+*.out
