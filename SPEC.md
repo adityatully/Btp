@@ -1,6 +1,11 @@
 # MEDA Design Automation — Codebase Specification
 
-Version 0.56 · 2026-12-04
+Version 0.57 · 2026-12-04
+
+Changes in 0.57 (split fix, E-121): a split counts only if each half can wait at its goal
+corner from its arrival until the merge, clear of every other body and active region (14.8).
+Before, A* checked a half only up to its arrival, so a half that came early could be passed
+by a droplet routed before it (coe9 pilot, val_s4-001). Plain trips are unchanged.
 
 Changes in 0.56 (splitting on the way, D-102, plan 8.6 part 2b): `GridPlatform.splits` (default
 false, so no default physical assumption changes yet); with it, A* may make a trip of an
@@ -2569,7 +2574,9 @@ the supervisor's Dijkstra router can replace the classical one.
   piece moving at most one cell). They are routed one after the other with the first reserved
   (both orders are tried, the earlier merge kept) to the same corners of the goal footprint,
   and merge when the later arrives: both halves end then and the droplet, whole, starts there
-  (its own body id; the halves get `piece_ids`, negative). Spacing between the two halves:
+  (its own body id; the halves get `piece_ids`, negative). A half that arrives first waits
+  at its corner until the merge; the split is dropped (that order fails) unless it keeps
+  `spacing` from every other body and out of active regions while it waits *(0.57)*. Spacing between the two halves:
   exempt for `split_ticks` after the split if they start side by side (else for a half's
   `split_window`), and again from one tick before the first reaches its goal (`exempt_from`);
   in between they keep `spacing` (the paper: pieces stay at least 2 apart). A half and its

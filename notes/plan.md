@@ -321,7 +321,7 @@ only where search is too slow (the router is the likely place). No RL scheduler 
   still small*; *headroom of shape actions (D-91, E-97): 35% of run time on 60 x 60 u5, mostly
   splitting → part 2 is worth building*;
   part 2: shape change, split/merge; *2a, turning, built 2026-11-16 (SPEC 0.50, D-92; E-98: 5.3% shorter on 60 x 60 u5, ~0 on 30 x 30); 2b,
-  split/merge: 2 -> 1 + 1 only (D-102), built 2026-12-04 (SPEC 0.56, off by default; E-120: 61% of the paper's gain on its chips, runs up to 22% shorter); pilot `grid_time.py splits=1` next*); (3) A* on that physics, checked against the
+  split/merge: 2 -> 1 + 1 only (D-102), built 2026-12-04 (SPEC 0.56, off by default; E-120: 61% of the paper's gain on its chips, runs up to 22% shorter); first coe9 pilot crashed on an unchecked half wait, fixed 2026-12-04 (SPEC 0.57, E-121); pilot `grid_time.py splits=1` rerun next*); (3) A* on that physics, checked against the
   supervisor's Dijkstra on 1-2 droplets (*done 2026-11-17, E-99: A* optimal; after D-93, SPEC
   0.51, it matches the paper's model on its 5 chips and 200 random ones; the paper's 2 -> 1 + 1
   split is 20-50% faster there*); (4) router calls from executor runs saved as a

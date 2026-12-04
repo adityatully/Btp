@@ -2379,6 +2379,27 @@ runs=leaf_mrcm_budget4x,leaf_mrcm_budget16x,leaf_blend2,leaf_blend8` → `output
   1.012 at 900 s. Fewer is dearer, more gains nothing: 4 is a flat optimum (case (a)).
 - Q-165 closed: neither change makes method-v3 cheaper at 900 s.
 
+### E-121 (2026-12-04) Split bug: a half that arrives early was not checked while it waits; fixed (SPEC 0.57), E-120 unchanged
+
+coe9, `grid_time.py free=1 min_targets=8 sets=val_s4_v2,val_s5_v2 sizes=30,60 units=5 turns=1
+splits=1` on commit `5bf776f` (SPEC 0.56): the run crashed in `validate_run` and wrote no line
+(`outputs/routing_gap/coe9_pilot_split056.log`): val_s4-001, construction plan, 30 x 30: "bodies
+-134 and 33 too close at tick 146". Reproduced on the Mac: 4 of 8 runs of val_s4-001 (4 producers
+x 2 chips) broke the same rule, each a half beside another droplet.
+- **Cause.** A* checks a droplet only up to the tick it reaches its goal. A half reached its goal
+  corner at 143 and waited for its twin until the merge at 154; body 33 (3 x 3, routed in an
+  earlier call) came within spacing at 146-147. The plain trip of the same droplet arrives at 158,
+  after body 33 has gone, so the same gap in plain routing did not bite here: halves are smaller
+  and faster and arrive early.
+- **Fix.** `_halves` keeps a split only if each half keeps `spacing` from every other body (at
+  t - 1, t, t + 1, exemptions as the checker) and stays out of active regions from its arrival to
+  the merge (`router._waits`); otherwise that order fails. Plain trips unchanged. Regression test
+  `test_a_half_that_arrives_early_waits_clear_of_traffic` fails without the check.
+- **After.** val_s4-001: all 8 runs validate. E-120's 18 executor runs redone: every makespan and
+  split count the same as before (the fix only removes splits that broke spacing, and none of
+  those 18 had one). Full suite 1120 passed.
+- Next: rerun the coe9 split pilot on the fixed code.
+
 ### E-120 (2026-12-04) Splitting on the way (2 -> 1 + 1, D-102): about 60% of the paper's gain on its chips; up to 22% shorter runs on our plans
 
 Mac, uncommitted working tree after `fa5778b`, SPEC 0.56 (`splits: true`, turns on; tests in

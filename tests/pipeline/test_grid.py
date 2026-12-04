@@ -11,6 +11,8 @@ import numpy as np
 import pytest
 
 from meda.core.actions import Mix, Output, Source
+from meda.core.dag import MixingDAG
+from meda.core.rules import replay
 from meda.generators.benchmark_io import BENCHMARKS_DIR, BenchmarkSet
 from meda.pipeline.executor import ExecutionDeadlock, GridExecutor, Run, grid_opgraph
 from meda.pipeline.geometry import Chip, GridPlatform, Rect, SizeRule, layout, window_any
@@ -38,6 +40,7 @@ from meda.pipeline.run_check import (
 )
 from meda.pipeline.schedule import critical_path
 from meda.solvers.baselines.share import ShareSolver
+from meda.solvers.fallback import cheapest_construction
 from tests.core.helpers import chip, dilution
 from tests.pipeline import nakamura_reference
 from tests.pipeline.test_schedule import SHARED, SHARED_PLAN, _dag, _weights
@@ -628,3 +631,24 @@ def test_val_plans_with_splitting_run_and_validate() -> None:
         plain = GridExecutor(replace(gp, splits=False)).run(g, c)
         assert run_metrics(run, g, c, gp).makespan <= run_metrics(plain, g, c, gp).makespan
     assert splits > 0
+
+
+def test_a_half_that_arrives_early_waits_clear_of_traffic() -> None:
+    """Regression (coe9 split pilot, 0.56): a half that reaches its goal corner before its twin
+    waits there until the merge, and a droplet routed earlier must not pass within `spacing`
+    of it meanwhile. val_s4-001's construction plan on 30 x 30 broke this (half -134 beside
+    body 33 at tick 146) before `_halves` checked the wait."""
+    inst = next(
+        i
+        for i in BenchmarkSet.read("val_s4_v2", BENCHMARKS_DIR).instances
+        if i.instance_id == "val_s4-001"
+    )
+    made = cheapest_construction(inst, _weights())
+    assert made is not None
+    _, totals, deltas = replay(inst, made[0])
+    dag = MixingDAG.from_deltas(inst, deltas, totals, "construction")
+    gp = replace(GP, grid=(30, 30), turns=True, splits=True)
+    g, c = grid_opgraph(dag, inst, gp), layout(inst, gp)
+    run = GridExecutor(gp).run(g, c)
+    validate_run(run, g, c, gp)
+    assert any(b.id < 0 for b in run.bodies)

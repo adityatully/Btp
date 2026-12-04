@@ -326,6 +326,8 @@ class AStarRouter:
         merge = max(p.arrival for p in pieces)
         for p in pieces:
             st.end_body(p.id, merge)
+        if not all(_waits(st.bodies[p.id], st) for p in pieces):
+            return None
         whole = replace(req, source=req.goal, release=merge)
         found, _ = self._one(whole, st)
         if found is None or len(found[0]) != 1:
@@ -470,6 +472,28 @@ class AStarRouter:
                 hv = int(dist[nr, nc])
                 heapq.heappush(heap, (t + k - t0 + hv * step, hv, t + k, nr, nc, no))
         return None, f"no path within {horizon} ticks"
+
+
+def _waits(p: Body, state: ChipState) -> bool:
+    """Whether half `p`, at its goal corner from its arrival until it ends (the merge), keeps
+    `spacing` from every other body (at ticks t - 1, t, t + 1, unless exempt) and out of
+    active regions. A* checks a droplet only up to the tick it arrives; a half that comes
+    early waits for its twin, and droplets routed before it may pass by then."""
+    gp = state.gp
+    ra = at(p.path[-1], p.shape_at(len(p.path) - 1))
+    for t in range(p.arrival + 1, int(p.end)):
+        for b in state.bodies.values():
+            if b.id == p.id or b.end < t - 1 or b.start > t + 1:
+                continue
+            for u in (t - 1, t, t + 1):
+                rb = b.rect(u)
+                close = rb is not None and ra.gap(rb) < gp.spacing
+                if close and not exempt(p, b, min(t, u), gp, state.bodies):
+                    return False
+        for g in state.regions:
+            if g.owner != p.dest and g.active(t) and ra.gap(g.rect.inflate(gp.spacing)) < 0:
+                return False
+    return True
 
 
 def _unroll(
