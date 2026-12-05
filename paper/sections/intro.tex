@@ -1,4 +1,100 @@
 \section{Introduction}
 \label{sec:intro}
 
-\todo{Introduction.}
+An assay may require the same sample at several concentrations, with more
+droplets of one concentration than of another. Preparing each concentration
+separately can require an extra draw of sample if a mixture discarded during
+the first preparation could have supplied part of the second. A micro-electrode-dot-array
+(MEDA) biochip can mix unequal fluid volumes~\cite{liang2020multitarget}.
+In the model studied here, a mixing operation can take a portion of a stored
+droplet and leave the rest for a later operation. Keeping the remainder can
+save a fresh draw from a reservoir, but it also occupies a storage position
+that another mixture may need.
+
+Previous algorithms exploit several forms of sharing. Liang \emph{et al.}\ share
+mixing operations across MEDA targets to reduce reactant
+cost~\cite{liang2020multitarget}. Kundu and Roy construct multitarget mixing
+graphs to reduce waste~\cite{kundu2023mixing}, and Fukui and Yamashita reuse
+intermediate droplets to reduce reagent consumption~\cite{fukui2024reuse}.
+For conventional digital microfluidic chips, Shalu \emph{et al.}\ use
+common subtrees and droplet streaming to meet repeated demands for
+mixtures~\cite{shalu2018demand}, and Poddar \emph{et al.}\ plan dilutions under an
+explicit storage bound~\cite{poddar2021demand}. We consider these requirements
+together on a MEDA chip. Each target specifies a composition, a droplet
+volume, and a delivery count. A single mixing graph must meet all deliveries
+while respecting both the maximum volume of a mix and the number of
+droplets the chip can hold after each operation.
+
+The choice of which intermediate to \emph{make} arises even for a single
+target. In one development instance, the requested droplet consisted of
+sample, reagent, and buffer in the ratio $29:414:69$. The search prepared
+four units of a $1:2:1$ mixture and drew from that droplet in three later
+mixes. None of the standalone planner runs prepared that intermediate. The
+resulting plan cost 147, compared with 734 for the best planner run, under
+the same charges for fluid use, mixing, and waste.
+% E-78, method-v2 development example, benchmarks/val_emrcm_v1.json, val_emrcm-0007.
+The early mix is useful because of what its remaining volume can supply
+over the course of the preparation. A planner that prices recipes only for
+the next delivery can overlook that opportunity.
+
+Our algorithm evaluates such decisions by completing the plan from the
+state each decision creates. The search branches on individual legal
+operations. At a new branch, the planner takes the droplets currently on
+the chip, selects recipes for the remaining targets, and attempts to fill
+every outstanding order. Whenever it succeeds, the search can compare the
+cost of the entire sequence with the cheapest complete plan found so far.
+This allows a single exploratory mix to change the rest of the preparation,
+even when the search can examine only a few moves in depth.
+
+On a frozen benchmark of 605 instances, the search reduced mean
+fluid-prioritized cost against the best standalone planner on each of
+six sets. Across the applicable instances for each of 16 published
+methods, 12 comparisons supported lower cost on the method's designated
+objective. Time matters on the harder sets. For multitarget dilutions
+with repeated demand and limited storage, raising the per-instance budget
+from 60 to 900 CPU seconds increased the number of wins from 31 to 59
+out of 100.
+% E-91.
+
+To explain the gain, we compare completing a plan immediately before
+and immediately after a search-selected mix, charging the full cost
+in both cases. On 46 of 59 selected winning development instances,
+one such mix made at least half the saving available to the same planner.
+% E-78, E-80, E-100.
+
+This work began as a reinforcement-learning agent for the same problem.
+A policy trained by imitation and policy gradients learned single-target
+preparation but did not hold its accuracy on mixtures, and learned value
+estimates proved too coarse to rank the moves that matter. The final
+method keeps the tree search and replaces every learned component with
+a uniform prior and planner completions. We report that path because it
+explains the design and bounds what learning can add here.
+% E-22, E-36, E-46, E-49, E-82; D-83.
+
+Our contributions are as follows.
+\begin{itemize}
+\item \emph{Problem.} A formulation of MEDA sample preparation with
+  several multireagent targets, a droplet volume and delivery count per
+  target, variable-ratio mixing with partial withdrawal, and a bound on
+  the droplets held after every operation. All arithmetic is exact, and
+  every reported plan is replayed and validated
+  (Section~\ref{sec:background}).
+\item \emph{Method.} An anytime tree search over individual chip
+  operations whose leaves are completed by a storage-aware sharing
+  planner with three recipe families: a split tree, a backward chain and
+  a reactant-cost tree (Section~\ref{sec:method}).
+\item \emph{Evaluation.} A frozen benchmark of 605 instances under three
+  objectives, 16 reimplemented published methods each scored on its own
+  objective, reconstructions of published protocols, and a cross-platform
+  comparison with a rotary-mixer method (Section~\ref{sec:experiments}).
+\item \emph{Mechanism.} A paired intervention that attributes the
+  savings to intermediates no single-target recipe makes
+  (Section~\ref{sec:reuse}), and ablations of every recipe and search
+  setting (Section~\ref{sec:ablations}).
+\item \emph{Negative result.} Evidence that learned value estimates
+  cannot separate sibling moves on these problems, which is why the final
+  search uses a uniform prior (Section~\ref{sec:learning}).
+\end{itemize}
+Section~\ref{sec:related} reviews prior work and
+Section~\ref{sec:discussion} discusses limits, including whether the
+savings survive execution on the chip.

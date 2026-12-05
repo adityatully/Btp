@@ -11,44 +11,81 @@
 \setmainfont{texgyretermes}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic]
 \usepackage{graphicx}
 \usepackage{booktabs}
-\usepackage{xcolor}
 \usepackage{cite}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{xcolor}
 \usepackage[hidelinks]{hyperref}
 
 \graphicspath{{figs/}}
 
-% \todo{...} marks unfinished text; it shows in red in the PDF.
+% \todo{...} marks text still to be supplied; it prints in red.
 \newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
 
 \begin{document}
 
-\title{\todo{Title}}
+\title{Planning Multitarget Sample Preparation Under\\
+Demand and Storage Constraints on MEDA Biochips}
 
-\author{\todo{Authors}%
-\thanks{\todo{Affiliations and funding.}}}
+% Add the confirmed author list, affiliations, and funding before submission.
+\author{}
 
 \markboth{IEEE Transactions on Computer-Aided Design of Integrated Circuits and Systems}%
-{\todo{Short title}}
+{Multitarget Sample Preparation Under Demand and Storage Constraints}
 
 \maketitle
 
 \begin{abstract}
-\todo{Abstract.}
+Sample preparation on a micro-electrode-dot-array (MEDA) biochip often
+has to deliver several target mixtures, each in a stated droplet volume
+and number of droplets, while the chip can hold only a few droplets at
+once. Among published MEDA methods we found none that handles repeated
+demand for several multireagent targets under such a storage bound.
+We formulate this problem with exact integer compositions and solve it
+with a Monte Carlo tree search over individual chip operations, in which
+a storage-aware sharing planner completes every partial plan. The
+completion prices a new intermediate droplet by what its remaining volume
+saves several mixes later. On 605 test instances in six sets, the search
+lowered mean fluid-prioritized cost relative to the best of four
+standalone planner variants in every set at 900 CPU seconds per instance,
+with mean cost ratios from 0.868 to 0.975. Against 16 reimplemented
+published methods, each scored on its own objective and applicable
+instances, it gave a supported reduction for 12; three comparisons were
+mixed and one had too few instances. On 564 instances reconstructed from
+a rotary-mixer dilution protocol it was never costlier under the MEDA
+cost. An intervention study locates the savings: on 46 of 59 winning
+development instances, a single search-selected mix accounted for at
+least half the saving. Learned value estimates could not separate
+sibling moves, so the final search uses a uniform prior.
+% E-91 (stages, published methods), E-108 (MTDA), E-80 (intervention), E-46/E-49/E-82 (learning).
 \end{abstract}
 
 \begin{IEEEkeywords}
-\todo{Keywords.}
+Digital microfluidic biochips, design automation, Monte Carlo tree search,
+sample preparation, storage-constrained planning.
 \end{IEEEkeywords}
 
 \input{sections/intro}
 \input{sections/background}
+\input{sections/related}
 \input{sections/method}
 \input{sections/experiments}
-\input{sections/related}
+\input{sections/reuse}
+\input{sections/ablations}
+\input{sections/learning}
 \input{sections/conclusion}
 
-% The bibliography is switched on with the first \cite (an empty one does not build).
-% \bibliographystyle{IEEEtran}
-% \bibliography{refs}
+\begin{samepage}
+\section*{Acknowledgment}
+OpenAI Codex was used to draft the manuscript sections from the project
+records, prepare the figure-generation code and tables, and typeset the
+article. Anthropic Claude Code assisted with research software, experiment
+summaries, the explanatory material used in the method section, and
+revision of the manuscript against the experiment records.
+% Authors: check this statement against your actual workflow before submission.
+\end{samepage}
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
 
 \end{document}

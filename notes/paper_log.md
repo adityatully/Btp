@@ -1527,6 +1527,20 @@ Format: date · decision · alternatives considered · why · evidence.
   newtxmath (Times, as IEEE prints; IEEEtran's default Times does not load under XeTeX).
   Evidence: `paper/main.tex`, `paper/Makefile`, `paper/README.md`.
 
+- **D-104 (2026-12-05) First manuscript draft (Codex), revised by Claude against the log.** The
+  user had Codex write a full draft in `paper/` (9 pages, 10 sections, Fig. 1 recipes, Fig. 2
+  sweeps, Tables I-IV from `paper/scripts/exhibits.py` and `paper/data/b1-summary.txt`).
+  Claude spot-checked every table and the key text numbers against E-78, E-80, E-85, E-91,
+  E-96, E-100, E-108 and the test-set files: all match. Revision: abstract rewritten around the
+  gap (no MEDA method with demand for several multireagent targets under a storage bound);
+  contributions list and the RL-to-search story added to the introduction; Algorithm 1 (search
+  with planner completions); the development path (E-22 PPO with imitation warm start, E-36
+  expert iteration: network alone 51 of 99 with a plan, learned vs uniform prior 85 vs 83 of 99)
+  opens Section VIII; Discussion gains "Do the savings survive execution?" (E-92) and "Search
+  time" (E-63, E-101); a visible TODO for the workstation's CPU. Framing used: Q-125's option A
+  (method and frontier) with B (novel shared intermediates) as the mechanism, C as a section;
+  **Q-125 stays open until the user confirms it.**
+
 ## 4. Experiments and results
 
 ### E-1 (2026-10-13) Exact search on the hand-checked cases (M5)

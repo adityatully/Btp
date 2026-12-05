@@ -1,4 +1,54 @@
 \section{Related Work}
 \label{sec:related}
 
-\todo{Related Work.}
+\subsection{Which operations can a synthesis method exploit?}
+The underlying mixer determines the space of legal graphs. On a conventional
+digital chip, equal-volume mix--split operations give rise to dyadic
+concentrations. Dinh \emph{et al.}\ formulate the selection of intermediate
+concentrations as a network-flow problem and optimize fluid consumption in
+that model~\cite{dinh2014flow}. Bera \emph{et al.}\ use simulation to select
+mix--split sequences under different resource priorities~\cite{bera2021simop}.
+Common-subtree sharing and streaming address repeated mixture demands on
+this platform~\cite{shalu2018demand}. The demand-driven dilution algorithm
+of Poddar \emph{et al.}\ explicitly considers the space needed to retain
+droplets between successive mix--split operations~\cite{poddar2021demand}.
+These methods establish the importance of demand and storage even when
+the mixing ratio is fixed.
+
+With MEDA, choosing the input volumes is itself a design decision.
+Li \emph{et al.}\ use droplet size to guide preparation and include
+error-correction mechanisms~\cite{li2017wspm}. Kundu \emph{et al.}\
+relate realizable mixing models to integer factorization and exploit this
+structure in dilution synthesis~\cite{kundu2022factor}. Generic preparation
+instead parameterizes the permissible operations across several chip
+platforms~\cite{poddar2022generic}. Other work constructs splitting trees
+for gradient dilutions~\cite{dong2024trees}, or uses aliquots to avoid
+waste and reduce exposure to split errors~\cite{poddar2020robust}.
+These physical assumptions matter when comparing a stated optimum or a
+mix count across papers.
+
+\subsection{Where does an intermediate come from?}
+Liang \emph{et al.}\ construct low-reactant-cost mixing trees and extend
+them to share operations across targets~\cite{liang2019mrcm,liang2020multitarget}.
+Kundu and Roy minimize waste within single-target mixture graphs and extend
+sharing across a set of target ratios~\cite{kundu2022dfmm,kundu2023mixing}.
+Fukui and Yamashita reduce reagent consumption by reusing intermediate
+droplets in MEDA preparation~\cite{fukui2024reuse}. Our planner draws on
+this work directly. A reactant-cost tree is one of its available recipes,
+and residual volume from any recipe can supply a later delivery. The outer
+search changes how a candidate intermediate enters the plan. It can
+introduce a legal mix before selecting any target recipe, then use the
+remaining deliveries to evaluate the resulting droplet.
+
+Continuous-flow chips offer a further point of comparison. Kamal
+\emph{et al.}\ co-design a dilution algorithm, segmented rotary mixer and
+storage architecture~\cite{kamal2020mtda}. One rotation may implement a
+mix that takes several binary merges under~\eqref{eq:mix}. We therefore
+report both counts in the protocol comparison.
+
+Among the MEDA synthesis methods reviewed here, we found no method that
+jointly enforces a per-operation droplet storage bound and a specified
+volume and delivery count for each of several multireagent target mixtures.
+Those requirements enter the same synthesis problem here: using a stored
+droplet for one delivery changes both its remaining volume and the space
+available to prepare the next target.

@@ -1,0 +1,47 @@
+\section{How a Reusable Droplet Changes Plan Cost}
+\label{sec:reuse}
+
+We compared search with its root completion and the four standalone
+planner variants on 322 development instances. An earlier version of
+the search beat the cheapest of these references on 211 instances.
+In 192 of those wins (91\%), it produced a composition absent from
+the reference plans and used that droplet in a later mix. Mean savings
+relative to the reference were 19.7\% on wins with such a droplet and
+4.8\% on the other wins. In 123 winning plans the intermediate supplied
+two or more later mixes. These consumers can belong to one target's
+preparation, as the example in Section~\ref{sec:intro} illustrates.
+% E-78, development configuration.
+
+\subsection{What does one mix buy?}
+We selected 59 winning development problems with a previously unseen
+intermediate, taking up to ten per set among problems for which the
+four reference planner runs took less than 120 CPU seconds in total.
+For each candidate mix in a search trace, we let the same planner
+complete the deliveries twice: once from the state immediately before
+the mix and once immediately after it. We charged each completion for
+its full prefix, including the candidate mix in the second case.
+A lower total after the mix means the resulting droplet allowed the
+planner to recover more than the mix cost.
+% E-80.
+
+We took the largest such reduction on each problem and compared it with
+the search's saving over the reference. On 46 of 59 problems, one mix
+accounted for at least half the saving. The tested single-target
+recipes, run both with and without the reactant-cost tree, produced
+only six of the 253 candidate intermediate compositions. The remaining
+247 (98\%) appeared when search could introduce a mix before choosing
+a recipe. This intervention measures the value of a move to the given
+completion routine on selected wins.
+% E-80.
+
+\subsection{Do published methods make the same compositions?}
+On the frozen benchmark, 1,012 winning problem--objective pairs contained
+a reused intermediate absent from the planner references. We compared
+their 4,352 candidate intermediates with the plans returned by published
+methods, both on the whole problem and on its targets individually.
+Of those candidates, 3,493 (80\%) remained absent, and 904 of the 1,012
+qualifying wins (89\%) retained at least one. Both fractions fell short
+of the prespecified 90\% threshold. This comparison matches composition.
+When two plans produce the same mixture, they may still consume its
+remaining volume in different ways.
+% E-100, D-94.

@@ -1,0 +1,110 @@
+\section{Ablations and Sensitivity}
+\label{sec:ablations}
+We separated choices that determine feasibility from choices that trade
+completion quality for search breadth. Full-search sweeps use a fixed
+110-instance development subset and compare each variant with the frozen
+configuration on the same problems. Planner-only experiments additionally
+use the 322-instance development collection or its applicable subsets.
+Identical repeats changed group means by at most 0.2\%. Randomizing the
+order of tied actions increased mean cost by 2.9\% and 3.4\% in two
+seeded runs. The uniform prior in~\eqref{eq:puct} therefore still permits
+a measurable ordering effect. We give effect sizes because a flat
+aggregate can conceal effects of opposite sign on individual problems.
+% D-98, D-101, E-105, E-106.
+
+\begin{figure*}[t]
+\centering\includegraphics[width=.95\textwidth]{sweeps.pdf}
+\caption{Sensitivity on the fixed development subset. Left and center
+show mean paired cost relative to the default at the nominal search
+budget, with reported 95\% bootstrap intervals. Each sweep holds the
+other parameter at its default. Right shows cost at the same elapsed
+CPU cutoff on jointly solved problems. Depths four and five return plans
+for 109 and 98 of 110 instances by 900 seconds. Settings on the
+horizontal axes are discrete.}
+\label{fig:sweeps}
+\end{figure*}
+% E-110, E-115, E-117. Plotted data read from archived evidence.
+
+\subsection{Which recipes matter in the full search?}
+\begin{table}[t]
+\caption{Removing one recipe from the full search on 110 development problems.
+Ratios compare final cost to the default on jointly solved problems.
+Removal of the chain retains the one-mix base case.}
+\label{tab:removals}\centering\small
+\input{tables/removals}
+\end{table}
+Table~\ref{tab:removals} separates the cost and feasibility effects.
+Removing the chain or the MRCM tree raised cost, with the largest
+mean penalty for MRCM. Removing the split tree left 77 instances
+without a plan, including all 30 in the e-MRCM subset.
+The other 33 had the same costs as the default. A
+conditional mean on those 33 alone would entirely miss the utility of
+the split tree. In the planner-only removal study, chain, split-tree and
+MRCM removals increased mean cost by approximately 13\%, 19\% and 21\%,
+respectively. Direct delivery and the one-mix correction also give
+inexpensive base cases for the recursive constructions.
+% E-109, E-113, E-114.
+
+Increasing chain depth can make a completion cheaper while delaying the
+first feasible plan. At the same 900-second cutoff, depth four gave a
+mean ratio of 0.983 and depth five 0.979 on their respective jointly
+solved subsets (Fig.~\ref{fig:sweeps}). On multitarget and limited-storage
+development cases, median first-plan latency increased from 0.2 seconds
+at depth three to 3.0 and 23.7 seconds at depths four and five.
+One depth-five simulation ran far beyond the nominal cutoff before
+returning control. We retained depth three for early coverage. The
+results leave room for a deeper chain when latency is less important.
+% E-113--E-115.
+
+\subsection{Where should the computation go?}
+Varying simulations per committed move from 32 to 2,048 produced the
+lowest mean cost at 256. Over the same sweep the median number of moves
+committed fell from 18 to one. At 256 it was six. Fewer simulations let
+the tree progress farther through the plan, but the first few choices
+then received less scrutiny. With 256 simulations, varying $c$ from
+0.5 to 8 gave the lowest observed mean at 1.5. Several intervals are
+wide relative to the differences between settings. These experiments
+describe behavior in the sampled regime and provide no global optimum
+for either parameter.
+% E-110, E-117.
+
+The effect of target ordering depends on where the planner is used.
+On the standalone subset with more than four targets, the four-order
+construction cost 4.2\% more than the best of 36 orderings. Inside
+the timed search, adding four or twelve orders to each completion
+gave ratios of 1.008 and 1.010. On the e-MRCM subset the median number
+of leaves evaluated dropped from 313 to about 50. An apparently better
+standalone heuristic can therefore make a worse leaf evaluator at a fixed
+time budget. A similar effect appeared in the MRCM enumeration budget.
+Quadrupling or increasing it sixteenfold improved planner-only costs by
+5.6\% and 8.3\%. Inside search the equal-time ratios were 1.003 and 0.991.
+% E-109, E-111, E-118, E-119.
+
+\subsection{Remaining settings and time dependence}
+The tree-construction budget of 20\,000 was never exhausted on the 322
+development instances, and allowing one through eight additional split-tree
+steps gave identical plans. The default MRCM budget was two million
+enumeration steps. For the chain, two stored blend partners raised cost
+on the multitarget and limited-storage subset by 1.9\% relative to four;
+eight partners gave no consistent improvement. Recipe lookahead in the
+standalone baselines was nearly flat from two to ten candidates. The
+search's greedy leaf planner avoids spending that time at every expansion.
+% E-109, E-118, E-119.
+
+On the 42 development instances where the finisher switched, mean-time
+thresholds of 5, 10 and 40 seconds gave cost ratios of 1.001, 0.998 and
+1.028 relative to the 20-second setting. Changing the minimum leaf-count
+parameter from three to one or ten gave ratios of 0.994 and 0.999.
+Changing the MRCM time share from one half to one quarter or three
+quarters gave 0.995 and 1.017. These variations had smaller effects than
+removing the MRCM recipe altogether.
+% E-116.
+
+Finally, 900 seconds is an evaluation budget. On the main benchmark,
+limited-storage fluid-cost plans at 600 seconds were still 1.2\% more
+expensive on average than at 900 seconds. Among the 1,082 pairs where
+search eventually beat the best standalone planner across all three
+goals, the median time to first beat it was nine seconds, and the median
+time to the last improvement was 71 seconds. These conditional times
+cannot predict in advance which instance is worth searching for longer.
+% E-101, E-112.

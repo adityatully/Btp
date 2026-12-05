@@ -1,4 +1,64 @@
 \section{Background and Problem Formulation}
 \label{sec:background}
 
-\todo{Background and Problem Formulation.}
+\subsection{A delivery specifies both composition and quantity}
+Let $F$ reservoirs hold pure fluids. A droplet is a pair $(x,v)$,
+where $x$ is a nonnegative rational vector of length $F$ with unit sum
+and $v$ is a positive integer number of volume units. Target $j$
+specifies a composition $t_j$, a tolerance $\epsilon_j$, a delivery
+volume $v_j$, and a demand $d_j$. It requires $d_j$ deliveries of
+volume $v_j$ with $\|x-t_j\|_\infty\leq\epsilon_j$. Exact targets
+have $\epsilon_j=0$. A dilution specifies a fraction of sample in
+buffer. A mixture may specify separate fractions for several reagents.
+Distinguishing volume from count matters even if their product is fixed:
+separate deliveries can draw portions from one large intermediate, or be
+prepared at different points in the plan.
+
+The state consists of the droplets on the chip, the outstanding demands,
+and the number of actions taken. Reservoirs supply pure fluid on demand.
+A mix draws $k$ and $\ell$ units from two distinct sources and creates
+\begin{equation}
+  (x',v')=\left(\frac{kx_a+\ell x_b}{k+\ell},\,k+\ell\right),
+  \qquad k,\ell\geq1,\quad k+\ell\leq M .
+  \label{eq:mix}
+\end{equation}
+Here $M$ is the largest permitted mix volume. A source can be a reservoir
+or a droplet, in which case the amount drawn cannot exceed the available
+volume. A partially consumed droplet retains its composition. A delivery
+withdraws the required volume from a matching source and decrements the
+corresponding demand. A discard sends a whole stored droplet to waste.
+After each action at most $S$ non-reservoir droplets, including the newly
+mixed droplet, may remain on chip. Thus a limit on the number of droplets
+differs from a limit on their total volume.
+
+The implementation uses integer numerators and denominators for all
+compositions. On the main benchmark, intermediate fractions in lowest
+terms can have denominators up to 1,024, and mixes between sources of
+identical composition are disabled. The engine rejects an illegal
+action before expanding it.
+For example, a partial withdrawal from each of two stored droplets may
+leave both sources occupied and create a third droplet. The same mix is
+legal when one source is exhausted and there is room for the result.
+These details affect which reuse opportunities a search may pursue.
+
+\subsection{Objective and validation}
+For reservoir withdrawals $u_f$, number of mixes $m$, and volume $w$
+discarded or left on chip after the last delivery, we minimize
+\begin{equation}
+  J=\sum_{f=1}^F p_f u_f + p_m m + p_w w .
+  \label{eq:cost}
+\end{equation}
+The primary setting uses $p_f=64,8,1$ for sample, reagent and buffer,
+respectively, and $p_m=p_w=1$. These are relative costs. The geometric
+pricing follows the motivation of reactant-weighted MEDA
+planning~\cite{liang2020multitarget}. For comparisons that prioritize
+mixes or waste we raise the corresponding weight to 65\,536, retaining
+the other terms to distinguish plans with the same primary count.
+% D-12, D-57; configs/costs/{geometric,steps_first,waste_first}.yaml.
+
+A solution includes the action sequence and its directed acyclic mixing
+graph. Nodes denote inputs, mixes, deliveries and waste. An edge specifies
+the volume transferred from a source to a consumer. Multiple outgoing
+edges can account for reuse of the same intermediate. We replay each
+reported plan to check volume conservation, target composition and demand,
+storage after every action, and the instance's action limit.

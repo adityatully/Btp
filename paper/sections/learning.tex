@@ -1,0 +1,48 @@
+\section{Why the Final Search Uses a Uniform Prior}
+\label{sec:learning}
+
+The method was first developed as a learned agent. A set-encoder policy,
+warm-started by imitating the sharing planner and then trained with
+proximal policy optimization, solved every single-target dilution on a
+validation set and was cheaper on average than the planner it imitated.
+On single-target mixtures its success rate peaked at 97.5\% and fell to
+85\% once the imitation term ended. We then trained the network inside
+the search, in the manner of expert iteration. On 99 full-size
+validation problems with repeated demand, several targets or limited
+storage, the network acting alone returned a plan for 51 and beat the
+best planner on nine. With planner completions at the leaves, the
+search beat the planner on 85 of 99 with the learned prior and on 83
+with a uniform prior, at mean cost ratios of 0.842 and 0.832. The
+planner completions, not the network, carried the result.
+% E-22 (PPO with imitation warm start), E-36 (expert iteration round 2, set C).
+
+We tested two roles for learning during development. A value head
+predicted the cost of finishing from a state. An action prior ranked
+the legal moves available there. For the value head, the relevant
+precision is the gap between two moves from the same state: a prediction
+close to the total plan cost can still reverse their order.
+
+On 1,040 held-out groups of sibling moves from multitarget and
+storage-constrained problems, the median cost gap between the best
+and runner-up evaluated moves was 16 units. The value head's median
+error was 142 units. It picked the best evaluated move in 43\% of
+groups, compared with 35\% by chance. In a separate scaling experiment,
+increasing the number of planner-labeled training positions from 3,000
+to 100,000 reduced median error from 194 to 139 units; the median
+runner-up gap in that experiment was seven units. More examples improved
+absolute prediction accuracy while leaving substantial uncertainty about
+which move to take.
+% E-46, E-49.
+
+The prior did learn a preference for moves that search eventually chose.
+It ranked 48 of 147 such moves in the top tenth of legal actions on
+multitarget and storage-constrained development problems. Using that
+ranking for pruning would have discarded 99 of the chosen moves.
+We also compared learned and uniform priors with planner completions
+under the same CPU cutoffs. On 13 problems where a published method
+beat the standalone planner, the respective mean cost ratios to the
+planner were 0.754 and 0.755 at 60 seconds. On ten 40-target problems,
+neither learned guidance nor the value head alone met the prespecified
+speed-improvement criterion at 10 or 60 seconds. These results motivated
+the uniform prior and planner completions in the frozen configuration.
+% E-51, E-54, E-82, D-83.

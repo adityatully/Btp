@@ -1,4 +1,140 @@
 \section{Method}
 \label{sec:method}
 
-\todo{Method.}
+\subsection{Constructing a complete plan from an intermediate state}
+The planner starts with the droplets actually present and the deliveries
+still owed. For a target it considers producing one delivery or the largest
+group of deliveries that a single droplet of volume at most $M$ can serve.
+For each group it tries the applicable recipes on copies of the current
+state. It selects the recipe with the smallest incremental cost per
+delivery, preferring more deliveries and then fewer actions on a tie.
+Fluid already in a stored droplet has already been paid for. Its future
+use incurs the cost of any additional withdrawals, operations and
+discards. This accounting gives a different answer from pricing each
+target as if preparation started on an empty chip.
+
+Direct delivery and a single correcting mix cover the simplest cases.
+Three further constructions cover longer sequences.
+\emph{(i) Split tree.} Factor the target denominator into feasible mixer
+sizes and recursively partition the composition into smaller pieces,
+ending at pure inputs. The implementation can augment a split with a
+pure fluid or blend two constructed droplets when more volume is required.
+\emph{(ii) Backward chain.} Suppose the final mix takes $\ell$ units
+from a known partner $b$. Rearranging~\eqref{eq:mix} gives the required
+precursor $x_a=((k+\ell)t_j-\ell x_b)/k$. Reject negative entries and
+infeasible volumes. Recursing from the precursor searches short chains
+ending at an available droplet or a reservoir. The default permits three
+mixes and considers pure fluids and up to four nearby stored partners.
+\emph{(iii) Reactant-cost tree.} A bounded implementation of
+multiple-reactant cost minimization (MRCM) can join two purpose-built
+submixtures. It also considers
+stored compositions as available inputs. This explores branching trees
+that a short chain can miss~\cite{liang2019mrcm}.
+% D-61, E-109, E-113, E-118, E-119.
+
+\begin{figure*}[t]
+\centering\includegraphics[width=.95\textwidth]{recipes.pdf}
+\caption{Three recipes for two units of the same mixture. Each box gives
+one mix and the units taken from each input. S, R and B denote sample,
+reagent and buffer. Other letters identify intermediate droplets within
+each panel. T is the final mix, from which two units are delivered.
+An arrow carries the amount specified in the receiving box. Costs include
+all unused volume when this is the only delivery.}
+\label{fig:recipes}
+\end{figure*}
+
+Figure~\ref{fig:recipes} illustrates the trade using a target
+$(3,5,8)/16$ and $M=8$. The split tree makes eight units of a
+$(3,5,0)/8$ intermediate, consumes one with buffer, and leaves seven.
+The chain reaches that intermediate composition in a smaller volume.
+The MRCM tree draws just one unit of sample. Its last mix takes three
+units from one branch and one from the other. Despite requiring four
+mixes, it has the lowest cost under~\eqref{eq:cost}. With more deliveries
+pending, the residual volumes remain available, and the preferred recipe
+can change.
+% Worked construction: notes/method_explained.md B.2; cost weights D-12.
+
+The planner processes targets in up to four orders: input order,
+decreasing and increasing cost of the target mixture per unit, and
+nearest-neighbor traversal in composition space starting from the
+most expensive target. Duplicate orders run once. A droplet remains
+available until consumed or discarded. When a new mix requires a slot,
+the planner gives eviction priority to an idle droplet farthest from the
+remaining targets, then to the smaller droplet. Each order yields a
+candidate whole plan, and the cheapest feasible completion is retained.
+% E-109, E-111; notes/method_explained.md B.3.
+
+\subsection{Searching over individual chip operations}
+We first run the plain planner, which omits the MRCM recipe, to obtain an
+initial incumbent when it can complete the problem. Each search node then
+represents a reachable chip state. Each edge applies one legal mix,
+delivery or discard. When the search reaches an unexplored child, the
+planner attempts a completion from that state. If the prefix and
+completion meet the action limit, the resulting graph competes with the
+incumbent. Hence a plan found on a side branch can remain the answer
+after the search commits to a different branch.
+
+The search uses the prior-weighted upper-confidence tree rule used in
+Monte Carlo tree search~\cite{silver2017zero}, with a uniform action prior.
+At a state $s$ with $b$ legal actions, it selects the action maximizing
+\begin{equation}
+ Q(s,a)+\frac{c}{b}\frac{\sqrt{1+\sum_{a'}N(s,a')}}{1+N(s,a)} .
+ \label{eq:puct}
+\end{equation}
+$N$ counts visits to an edge and $Q$ is its mean backed-up value.
+Unvisited edges use the value of completing from their parent. Equal
+scores are resolved in canonical action order, with deliveries first,
+mixes next and discards last. For a completion costing $J$ including
+the prefix, the backed-up value is $\max(-1,1-J/J_0)$, where $J_0$ is
+the root completion cost floored at one. If that completion is unavailable,
+the implementation uses the initial incumbent cost if available, and one
+otherwise. Failed completions receive value $-1$. A completion exceeding
+the action limit can guide the search, but only a legal complete plan
+can replace the incumbent.
+
+The frozen configuration uses $c=1.5$ and 256 simulations per committed
+move. It retains the subtree below the most-visited child and continues
+from there until the search terminates or the CPU budget expires.
+The usual completion includes the greedy MRCM recipe. If MRCM finishes
+consume more than $20\max(n,3)$ CPU seconds over $n$ non-root evaluations,
+the planner uses plain finishes at every subsequent leaf. It also tries an
+MRCM finish when its cumulative time share in the new regime is at most
+one half, keeping the cheaper valid completion. The switch limits the
+opportunity cost of a slow tree construction. Budget checks occur
+between simulations, so we record the timestamp of each improved incumbent
+and use this trace to score plans at a fixed cutoff.
+Algorithm~\ref{alg:search} summarizes the procedure.
+% D-75, D-79, D-83, E-116; scripts/search_check.py.
+
+\begin{algorithm}[t]
+\caption{Tree search with planner completions}
+\label{alg:search}
+\begin{algorithmic}[1]
+\Require state $s_0$, simulations $K$ per move, budget $B$
+\State $P^\star \gets$ plain-planner completion of $s_0$ \Comment{first plan}
+\State $J_0 \gets \max(1, J(\text{root completion}))$
+\State $r \gets s_0$
+\While{$r$ is not terminal \textbf{and} time $< B$}
+  \For{$K$ simulations}
+    \State descend from $r$ by~\eqref{eq:puct} to an unexpanded child $s$
+    \State $P \gets$ prefix to $s$ + planner completion
+    \If{$P$ is legal \textbf{and} $J(P) < J(P^\star)$}
+      \State $P^\star \gets P$; record the time
+    \EndIf
+    \State back up $\max(-1, 1 - J(P)/J_0)$ ($-1$ if none)
+  \EndFor
+  \State $r \gets$ most-visited child of $r$; keep its subtree
+\EndWhile
+\State \Return $P^\star$ \Comment{cheapest on any branch}
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Cost of search}
+A state with $D$ available droplets or reservoirs admits at most
+$O(D^2M^2)$ candidate binary mixes before volume, symmetry, composition
+and storage checks. If $L$ leaves are expanded, the search makes order
+$L$ calls to its completion routine. In practice the time per completion
+varies with target denominator, number of inputs and remaining deliveries.
+A larger recipe budget can reduce the cost of any one completion while
+leaving time to examine fewer distinct chip states. This dependence is
+why we test planner settings both in isolation and inside the timed search.

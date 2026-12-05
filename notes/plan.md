@@ -267,6 +267,9 @@ Written from `notes/paper_log.md`.
   *Done 2026-12-04: skeleton builds (`make` in `paper/`).* Next: the outline (claim,
   contributions, figure and table list with their E-IDs), then the venue choice (TCAD direct
   or the ESWEEK journal track).
+- **7.2 First draft (D-104):** Codex draft revised against the log. *Done 2026-12-05: 9 pages,
+  builds.* Next: the user confirms the claim (Q-125), then the missing figures (two-plan example
+  val_emrcm-0007, method overview), the CPU spec, and the authors.
 
 ### Phase 8. Execution: scheduling, routing, washing (D-84, 2026-11-12)
 

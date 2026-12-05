@@ -1,4 +1,170 @@
 \section{Experiments}
 \label{sec:experiments}
 
-\todo{Experiments.}
+\subsection{Instances, comparators and reporting}
+We use three complementary evaluations. The main benchmark contains
+605 instances grouped by the constraints they impose. Single-target
+dilutions and mixtures establish the cost of preparing one delivery.
+The next sets introduce repeated demand, multiple compositions, and
+limited storage. A held-out combination consists of multitarget dilutions
+with repeated demand and limited storage. Each instance specifies the
+input fluids, target vectors, admissible tolerance, output volumes,
+maximum mix volume and storage capacity. The instances span two to six
+reservoirs, one to ten targets, one to four deliveries per target, and
+mix-volume limits of three to ten units. The first four sets allow 32
+occupied droplet positions. Limited-storage and held-out instances allow
+two to sixteen. Feasible witness plans accompany
+the generated problems. We evaluate the same instances under fluid-,
+steps- and waste-prioritized costs, yielding 1,815 problem--objective pairs.
+The second evaluation reconstructs experiments from published protocols.
+The third restricts the engine to equal-volume mixing to check it against
+specialized dilution solvers.
+% D-68, D-69, D-70, D-71; E-86, E-91, E-96, E-108.
+
+The benchmark compares each search result with the cheapest plan obtained
+by four standalone planner variants on that instance. These include a
+plain sharing pass, recipe lookahead, additional target orderings, and a
+lookahead pass with the MRCM recipe. The search returns its own incumbent;
+it cannot select these independently computed comparison plans. For
+published algorithms we reimplement the reported construction, check
+worked examples where supplied, and replay applicable plans in the same
+engine. We run the search under the objective assigned to the paper in
+question and report the number of jointly scored instances. Costs at
+60 and 900 CPU seconds use the timestamped incumbent. Each problem is
+timed separately on the same workstation
+(\todo{CPU model, cores, memory}), with independent instances
+distributed across workers and one core per instance.
+% D-69, D-78, D-79, D-83; E-91.
+
+For a paired comparison with reference cost $J_i^{\rm ref}$, the reported
+ratio is the arithmetic mean of $J_i/J_i^{\rm ref}$ over jointly solved
+instances. A value below one favors the search. We also count wins, ties
+and losses by instance. The prespecified comparison rule calls a cost
+reduction supported when the upper endpoint of a 95\% paired bootstrap
+interval for the mean ratio is below one and at most 10\% of instances
+are losses. The bootstrap resamples instance ratios 10\,000 times.
+A lower endpoint above one favors the comparator. Other results are
+reported as mixed; fewer than ten pairs are too few for a verdict.
+This rule combines average performance with the frequency of losses.
+A mixed result does not establish statistical equivalence.
+% D-69; scripts/bench.py (paired, boot_ci, verdict).
+
+\subsection{What does search add to the planner?}
+\begin{table*}[t]
+\caption{Fluid-prioritized search against the best standalone planner on each instance.
+W/T/L counts lower, equal and higher costs among plans returned by the CPU cutoff.
+The mean is the paired search-to-planner cost ratio with its 95\% bootstrap interval.
+At 60 s, two instances in each of the multiple-target and limited-storage sets lacked a plan.}
+\label{tab:stages}\centering\small
+\input{tables/stages}
+\end{table*}
+Search reduced the mean normalized cost in each set
+(Table~\ref{tab:stages}). On repeated-demand single targets the ratio
+was 0.926, with no losses. On the storage-limited set the 0.921 ratio
+comprised 58 wins, 38 ties and nine losses. The held-out combination
+was harder: search won 59 times, tied 15 times and lost 26 times.
+At 60 seconds the outcome on that same combination was 31 wins,
+16 ties and 53 losses. The fraction of instances improved therefore
+depends on how much planning time is available. All six sets had a plan
+for every instance by 900 seconds.
+% E-91.
+
+An exact search certifies some smaller instances. On the fluid objective
+the mean gaps above proved optima were 6.0\% on 37 single dilutions,
+2.5\% on ten single mixtures, 0.4\% on 14 repeated-demand cases and
+6.6\% on 14 limited-storage cases. These denominators reflect the reach
+of the exact solver. At larger sizes a feasible reference plan provides
+an upper bound on the optimum, so improvement over that plan measures a
+different quantity from an optimality gap.
+% E-91.
+
+\subsection{Comparison with published methods}
+\begin{table*}[t]
+\caption{Published-method comparisons on the main benchmark. Each row
+uses its designated objective. W/T/L counts lower, equal and higher search costs at 900 CPU seconds.
+The mean and median are paired cost ratios. Lower denotes a supported reduction under the prespecified rule.}
+\label{tab:specialists}\centering\small
+\input{tables/specialists}
+\end{table*}
+Table~\ref{tab:specialists} reports a supported reduction for 12 of the
+16 original comparators, mixed outcomes for three, and insufficient
+coverage for one. Some methods handle a narrow subset extremely well.
+For example, the ratio to the network-flow sample-preparation method
+(NFSP) was 1.009 with a 95\% interval of
+$[0.980,1.044]$. MTWM had a mean ratio of 0.893 and a median of 1.000.
+On the held-out set, each method in Table~\ref{tab:specialists} accepted fewer than ten
+instances. The planner comparison in Table~\ref{tab:stages} therefore
+carries more information for that combination than a ranking of the
+published methods would.
+% E-91.
+
+On 132 instances drawn from worked examples and published dilution
+sweeps, the respective search-to-planner ratios for the fluid, steps and
+waste objectives were 0.932, 0.998 and 0.765. Search never cost more
+than the best standalone planner on these problems. Eleven published
+comparisons favored search on their designated objectives. NFSP gave
+a mixed result, all ten applicable Dong cases tied, and three other
+methods had fewer than ten pairs. On a separate 491-instance
+equal-volume dilution sweep, NFSP solved 441 comparisons. The mean cost
+ratio to NFSP was 1.000 for precisions $d=4$ through 6, increasing to
+1.053 at $d=8$ for targets on the $2^{-d}$ grid. Specialized
+optimization retains an advantage on some deep dyadic dilutions.
+% E-85, E-86.
+
+On 2,847 instances generated from the multitarget extension of MRCM
+(e-MRCM), the search
+reduced cost relative to the best standalone planner on 2,097 instances,
+tied on 743 and lost on seven. Its mean ratio fell from 0.929 at
+60 seconds to 0.805 at 900 seconds (95\% interval $[0.796,0.814]$).
+On their applicable subsets, the mean cost ratios to FacDA, MRCM and
+e-MRCM were 0.637 (510 pairs), 0.835 (653) and 0.802 (863),
+respectively. The published table gives an important
+qualification. For five fluids and five targets, our plans averaged 64.2
+mixes and 174 units of waste, whereas Liang \emph{et al.}\ report 22.6
+and 33~\cite{liang2020multitarget}. Our benchmark charges all reagents
+of the same kind equally, whereas the paper assigns prices to individual
+fluids. The paired comparison uses our implementation and reconstructed
+targets. Reproducing the published aggregate remains an open problem
+for mixtures with four or five fluids.
+% E-96; L-7.
+
+\subsection{A cross-platform test on rotary-mixer dilution}
+We first compared the multi-target dilution algorithm (MTDA) of Kamal
+\emph{et al.}~\cite{kamal2020mtda} with the frozen plans on the four
+suites above. At 900 CPU seconds, search incurred no higher cost on any
+of the 1,494 instances MTDA accepted. The main benchmark and worked
+problems included a steps-prioritized comparison. The e-MRCM dilution
+subset and the equal-volume sweep were scored on fluid cost.
+% E-107.
+
+Separately, we reconstructed 564 instances from MTDA's own protocol,
+including its mixer-size and target-count
+sweeps, tolerance experiments and four illustrated cases. The randomized
+cells follow the stated generation rules. They are new draws, not the
+authors' original random instances. Across 564 paired instances, using
+the steps-prioritized MEDA cost, search won 553, tied 11 and lost none
+at 900 seconds. The mean ratio was 0.692 ($[0.679,0.705]$).
+Table~\ref{tab:mtdacutoff} gives coverage and cost at four deadlines.
+At one second the search already improved on MTDA for 326 instances,
+while 223 still lacked a plan. The median CPU time for MTDA was 0.006
+seconds. Among our 553 wins the median time to first improve upon MTDA
+was 0.47 seconds. The median time to our final plan across the protocol
+was 181 seconds.
+% E-108, D-97, D-99.
+
+\begin{table}[t]
+\caption{Cost relative to MTDA on the 564 reconstructed instances.
+Each row uses the best complete plan returned by the stated CPU cutoff.}
+\label{tab:mtdacutoff}\centering\small
+\input{tables/mtda_time}
+\end{table}
+
+Native mix counts change the interpretation. With eight mixer segments
+and 100 targets, MTDA used an average of 186 rotary mixes. Replaying
+them on the binary engine took 379 merges. Our plans used 289 binary
+mixes. MTDA used fewer native mixes in 18 of the 60 reported rows.
+For the eight-segment, 100-target row our plans discarded 88 volume
+units on average, compared with 401 for MTDA. A practitioner choosing
+a rotary mixer, a MEDA chip, or a protocol for scarce sample can thus
+reach different conclusions from the same pair of graphs.
+% E-108.
