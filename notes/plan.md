@@ -274,7 +274,9 @@ Written from `notes/paper_log.md`.
 - **7.3 End-sem B.Tech. report and slides (D-106):** due 2026-12-10, from
   `notes/end_sem_report_sourcebook.md` (audited 2026-12-07). No routing beyond one future-work
   line; hardware = the A5000 workstation only. Codex drafts, Claude reviews (final say).
-  *Sourcebook revised 2026-12-07.* Next: front-page details from the user, then Codex's draft.
+  *Sourcebook revised 2026-12-07.* *`report/` set up 2026-12-07 (D-108): LaTeX report class,
+  Tectonic build, chapter stubs, README rules, REVIEW.md.* Next: front-page details from the
+  user; Codex drafts chapter by chapter; Claude reviews each.
 
 ### Phase 8. Execution: scheduling, routing, washing (D-84, 2026-11-12)
 

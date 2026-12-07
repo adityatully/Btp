@@ -1580,6 +1580,14 @@ Format: date · decision · alternatives considered · why · evidence.
   headline or slides. Applies to the end-sem report (D-106); the paper's framing is to be
   checked against it later.
 
+- **D-108 (2026-12-07) End-sem report written in LaTeX under `report/` (user).** Alt: an MCP
+  doc (Codex cannot read claude.ai docs; adds a sync layer), Word. Why: same Tectonic and Skim
+  loop as the paper (D-103); figures, generated tables and `refs.bib` are used from `paper/`
+  without copies, so numbers stay in step. Workflow: Codex drafts one chapter at a time from
+  `notes/end_sem_report_sourcebook.md`; Claude reviews against the log and data, edits
+  directly and records each review in `report/REVIEW.md`; one writer at a time. Slides later,
+  from the finished report (user). Evidence: `report/README.md`, `report/main.tex`.
+
 ## 4. Experiments and results
 
 ### E-125 (2026-12-06) Action-driven routing matches held-out A* trajectories

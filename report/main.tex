@@ -1,0 +1,64 @@
+% B.Tech. Project-I end-semester report (NSUT), due 2026-12-10.
+% Build: `make` in this folder (Tectonic). Source material: notes/end_sem_report_sourcebook.md.
+% Rules: report/README.md. Every number carries a comment naming its paper-log ID
+% (E-/D-, notes/paper_log.md) or comes from a generated table in ../paper/tables/.
+\documentclass[12pt,a4paper,oneside]{report}
+
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{amsmath}
+% Times text and math, as in the paper (Tectonic runs XeTeX).
+\usepackage{newtxmath}
+\usepackage{fontspec}
+\setmainfont{texgyretermes}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic]
+\usepackage{setspace}
+\onehalfspacing
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\usepackage{cite}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{titlesec}
+\usepackage[hidelinks]{hyperref}
+
+% Chapters start with a compact heading, so 6 chapters fit the 15-20 page budget.
+\titleformat{\chapter}{\normalfont\LARGE\bfseries}{\thechapter.}{0.6em}{}
+\titlespacing*{\chapter}{0pt}{0pt}{1.2em}
+
+\graphicspath{{figs/}{../paper/figs/}}
+
+% Drafting markers. \pending shows where text is still to come; \todo marks a fact only the
+% user can supply. Both print in colour so nothing unfinished reaches the printed copy.
+% Before printing, `grep -rn 'pending\|todo' chapters frontpage.tex` must find nothing.
+\newcommand{\pending}[1]{{\color{gray}\itshape [To draft: #1]}}
+\newcommand{\todo}[1]{{\color{red}[#1]}}
+
+\begin{document}
+
+% Alph numbering on the front page keeps its hyperref anchor apart from page 1.
+\pagenumbering{Alph}
+\input{frontpage}
+
+\pagenumbering{roman}
+\tableofcontents
+\clearpage
+
+\input{chapters/00_abstract}
+
+\clearpage
+\pagenumbering{arabic}
+\input{chapters/01_introduction}
+\input{chapters/02_literature}
+\input{chapters/03_methodology}
+\input{chapters/04_platform}
+\input{chapters/05_results}
+\input{chapters/06_conclusion}
+
+\clearpage
+\bibliographystyle{IEEEtran}
+% Remove \nocite{*} once the chapters cite their sources; until then it lists every entry.
+\nocite{*}
+\bibliography{../paper/refs}
+
+\end{document}
