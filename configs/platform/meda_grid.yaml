@@ -25,7 +25,7 @@ diagonal_rule: max         # diagonal = longer side (Nakamura 2026); sum = width
 turns: true                # the router may turn a droplet (h x w -> w x h) on the way, pivoting about
                            # a corner in morph_ticks = its longer side (Nakamura 2026), arriving in
                            # its own shape; false = M11
-splits: false              # 0.56 (D-102): a droplet of even volume may split into two equal halves as it
+splits: true               # Default 60 x 60 chip (E-122): an even-volume droplet may split into halves as it
                            # leaves its source and merge at its goal (Nakamura 2026's 2 -> 1 + 1)
 # droplet footprint [rows, cols] by volume (up to and including max_volume), near-square
 footprints:

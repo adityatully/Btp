@@ -45,7 +45,7 @@ from tests.core.helpers import chip, dilution
 from tests.pipeline import nakamura_reference
 from tests.pipeline.test_schedule import SHARED, SHARED_PLAN, _dag, _weights
 
-GP = GridPlatform.load()
+GP = replace(GridPlatform.load(), splits=False)  # turning-only reference cases
 S, B = Source.reservoir(0), Source.reservoir(1)
 
 
@@ -559,7 +559,7 @@ def _split_route(grid: list[str]) -> tuple[ChipState, frozenset[tuple[int, int]]
     return st, dead
 
 
-def test_splitting_is_off_by_default_and_only_for_even_volumes() -> None:
+def test_splitting_requires_enabled_platform_and_even_volume() -> None:
     assert not GP.splits and GP.half(2) is None
     gp = replace(GP, splits=True)
     assert gp.half(1) is None and gp.half(3) is None

@@ -1,6 +1,15 @@
 # MEDA Design Automation — Codebase Specification
 
-Version 0.57 · 2026-12-04
+Version 0.60 · 2026-12-06
+
+Changes in 0.60: action-driven healthy-chip routing and per-tick comparison with
+the A* reference on saved calls (14.8).
+
+Changes in 0.59 (E-123): tick-by-tick reference replay for saved routing calls (14.8).
+
+Changes in 0.58 (E-122): enable equal-half routing on the default 60 x 60 platform.
+Grid-time and router-call sweeps leave it off at other sizes unless explicitly overridden.
+Saved benchmark calls retain their recorded platform flags.
 
 Changes in 0.57 (split fix, E-121): a split counts only if each half can wait at its goal
 corner from its arrival until the merge, clear of every other body and active region (14.8).
@@ -2530,6 +2539,28 @@ M11 replaces the mixer count with the grid.
 *0.47, design (D-88).* The contract is the doc's section 8, fixed once so a learned router or
 the supervisor's Dijkstra router can replace the classical one.
 
+- **Action-driven routing** (`meda.envs.routing.RoutingEnv(requests, state)`, 0.60).
+  `reset(split)` takes the IDs of requests to split at release. Each `step(actions)`
+  advances one tick for all bodies. Actions are indexed by physical body ID. An omitted
+  action holds the current footprint. `Action(dr, dc)` lands a one-cell translation and
+  `Action(dr, dc, turn=True)` lands a corner pivot. A landing requires the footprint
+  to have been held for the configured move or morph duration, including the landing tick.
+  `legal(actions)` tests joint legality without advancing the chip. An illegal step raises
+  and preserves the last frame. The environment checks bounds, dead cells, region
+  reservations, inter-body spacing within and across ticks, and split timing. It releases
+  bodies at the requested tick, merges halves once both reach their goal corners, and
+  reports individual arrival ticks. Success ends at the last arrival. `abort()` rolls back
+  to the initial chip at the first release tick. The caller decides when to abandon a route.
+  The environment consumes the pre-call state and requests only. The benchmark driver
+  supplies the reference actions separately with `scripts/replay_routes.py --actions`.
+- **Reference replay** (`meda.envs.route_replay.RouteReplay(call, chip, gp)`, 0.59).
+  Construction reruns A* and checks the complete recorded result. `reset()` returns the
+  earliest release frame. Each `step()` advances one tick with physical body IDs and
+  footprints (including split halves) and active regions. The last frame is the latest
+  arrival. A failed call gives a single frame of the original state at the earliest release.
+  The benchmark stores only the merged path for a split, so replay reconstructs the halves
+  from the current A* implementation. `scripts/replay_routes.py` scores replay agreement
+  by problem ID, with fold equal to the SHA-256 digest of the UTF-8 ID modulo five.
 - **In:** `RouteRequest(droplet, shape, source, goal, release)` per droplet (goal = an anchor
   inside a module, a detection cell or a waste port), and `ChipState`: dead cells, module
   reservations over time, stored droplets, and the **reservation table** of every path

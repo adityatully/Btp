@@ -83,7 +83,13 @@ def platforms(
 ) -> dict[str, GridPlatform]:
     base = replace(_BASE, **(moves or {}))
     return {
-        variant(n, u): replace(base, name=variant(n, u), grid=(n, n), unit_ticks=u)
+        variant(n, u): replace(
+            base,
+            name=variant(n, u),
+            grid=(n, n),
+            unit_ticks=u,
+            splits=(moves or {}).get("splits", base.splits and (n, n) == base.grid),
+        )
         for n in sizes
         for u in units
     }

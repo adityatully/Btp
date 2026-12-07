@@ -23,6 +23,15 @@ GT = _module()
 V = "60x60_u5"
 
 
+def test_split_pilot_defaults_and_explicit_overrides() -> None:
+    def flags(moves=None):
+        return [gp.splits for gp in GT.platforms((30, 60, 100), (5,), moves).values()]
+
+    assert flags() == [False, True, False]
+    assert flags({"splits": True}) == [True, True, True]
+    assert flags({"splits": False}) == [False, False, False]
+
+
 def _prod(makespan: int | None, cost: float = 1.0, small: int | None = 60) -> dict[str, Any]:
     p: dict[str, Any] = {"cost": cost}
     for size in (30, 60, 100):
