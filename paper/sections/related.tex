@@ -40,12 +40,31 @@ search changes how a candidate intermediate enters the plan. It can
 introduce a legal mix before selecting any target recipe, then use the
 remaining deliveries to evaluate the resulting droplet.
 
+Kumar \emph{et al.}\ address repeated demand on a rotary mixer by
+scheduling preparation to reduce storage use and completion time~\cite{kumar2016kms}.
 Continuous-flow chips offer a further point of comparison. Kamal
 \emph{et al.}\ co-design a dilution algorithm, segmented rotary mixer and
 storage architecture~\cite{kamal2020mtda}. One rotation may implement a
 mix that takes several binary merges under~\eqref{eq:mix}. We therefore
 report both counts in the protocol comparison.
 
+\begin{table*}[t]
+\caption{Preparation requirements in closely related formulations.
+The final column identifies a storage objective or capacity constraint.
+A dash indicates no explicit bound on retained droplets.}
+\label{tab:scope}\centering\small
+\begin{tabular}{lllll}\toprule
+Method & Mixer model & Target type & Repeated demand & Storage\\ \midrule
+e-MRCM~\cite{liang2020multitarget} & MEDA, variable ratio & Multireagent mixtures & One delivery per target & ---\\
+MTWM~\cite{kundu2023mixing} & MEDA, variable ratio & Multireagent mixtures & One delivery per target & ---\\
+Robust aliquot~\cite{poddar2020robust} & MEDA, aliquot-and-mix & Dilutions & Specified copies & ---\\
+MTMD~\cite{shalu2018demand} & Digital, equal-volume & Multireagent mixtures & Specified copies & ---\\
+DDMT~\cite{poddar2021demand} & Digital, equal-volume & Dilutions & Specified copies & Storage cells\\
+KMS~\cite{kumar2016kms} & $K$-array rotary & Multireagent mixture & Specified copies & Storage minimized\\
+This work & MEDA, variable ratio & Multireagent mixtures & Volume and count & Live droplets per action\\
+\bottomrule\end{tabular}
+\end{table*}
+Table~\ref{tab:scope} compares the combination of requirements.
 Among the MEDA synthesis methods reviewed here, we found no method that
 jointly enforces a per-operation droplet storage bound and a specified
 volume and delivery count for each of several multireagent target mixtures.

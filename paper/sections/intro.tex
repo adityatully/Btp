@@ -30,12 +30,28 @@ target. In one development instance, the requested droplet consisted of
 sample, reagent, and buffer in the ratio $29:414:69$. The search prepared
 four units of a $1:2:1$ mixture and drew from that droplet in three later
 mixes. None of the standalone planner runs prepared that intermediate. The
-resulting plan cost 147, compared with 734 for the best planner run, under
-the same charges for fluid use, mixing, and waste.
+resulting plan cost 147, compared with 734 for each of the four planner
+variants. Both illustrated plans require eight mixes. The search saves
+seven units of sample, fourteen units of reagent and three units of
+buffer (Fig.~\ref{fig:paired}).
 % E-78, method-v2 development example, benchmarks/val_emrcm_v1.json, val_emrcm-0007.
 The early mix is useful because of what its remaining volume can supply
 over the course of the preparation. A planner that prices recipes only for
 the next delivery can overlook that opportunity.
+
+\begin{figure*}[t]
+\centering\includegraphics[width=.94\textwidth]{paired-plans.pdf}
+\caption{Two plans delivering four units of the same target on development
+instance \texttt{val\_emrcm-0007}. Each numbered row makes a droplet from
+the indicated input volumes. S, R and B are reservoir fluids; labels M1--M8
+name mixtures within a panel. The arrow labels give the volumes drawn from droplet
+M2 in the search plan. Discards are included in the waste totals.
+The reference recipe was reconstructed from the plain planner; search
+mixes were reconstructed from the recorded intermediate compositions,
+volumes and final cost. Both sequences were replayed under the instance
+constraints.}
+\label{fig:paired}
+\end{figure*}
 
 Our algorithm evaluates such decisions by completing the plan from the
 state each decision creates. The search branches on individual legal
@@ -64,11 +80,10 @@ one such mix made at least half the saving available to the same planner.
 
 This work began as a reinforcement-learning agent for the same problem.
 A policy trained by imitation and policy gradients learned single-target
-preparation but did not hold its accuracy on mixtures, and learned value
-estimates proved too coarse to rank the moves that matter. The final
-method keeps the tree search and replaces every learned component with
-a uniform prior and planner completions. We report that path because it
-explains the design and bounds what learning can add here.
+preparation but lost accuracy on mixtures. Learned value estimates were too coarse to distinguish
+sibling moves, so the planner evaluates leaves. At matched CPU cutoffs a
+learned action prior gave no consistent advantage, so the final search uses
+a uniform prior.
 % E-22, E-36, E-46, E-49, E-82; D-83.
 
 Our contributions are as follows.
@@ -87,14 +102,14 @@ Our contributions are as follows.
   objectives, 16 reimplemented published methods each scored on its own
   objective, reconstructions of published protocols, and a cross-platform
   comparison with a rotary-mixer method (Section~\ref{sec:experiments}).
-\item \emph{Mechanism.} A paired intervention that attributes the
-  savings to intermediates no single-target recipe makes
-  (Section~\ref{sec:reuse}), and ablations of every recipe and search
-  setting (Section~\ref{sec:ablations}).
-\item \emph{Negative result.} Evidence that learned value estimates
-  cannot separate sibling moves on these problems, which is why the final
-  search uses a uniform prior (Section~\ref{sec:learning}).
+\item \emph{Mechanism.} A paired intervention measures how much one
+  search-selected mix can save when the same planner takes over.
+  We compare the resulting compositions with the tested single-target
+  recipes and published plans (Section~\ref{sec:reuse}).
+\item \emph{Design choices.} Matched-time comparisons measure the effect
+  of the search policy and recipe set (Section~\ref{sec:ablations}).
+  Separate tests of value prediction and action ranking explain the
+  choice of planner completions and a uniform prior (Section~\ref{sec:learning}).
 \end{itemize}
 Section~\ref{sec:related} reviews prior work and
-Section~\ref{sec:discussion} discusses limits, including whether the
-savings survive execution on the chip.
+Section~\ref{sec:discussion} examines long plans, planning time, and benchmark coverage.

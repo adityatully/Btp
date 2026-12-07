@@ -24,14 +24,18 @@ A lower total after the mix means the resulting droplet allowed the
 planner to recover more than the mix cost.
 % E-80.
 
-We took the largest such reduction on each problem and compared it with
-the search's saving over the reference. On 46 of 59 problems, one mix
+For each problem, we divided the largest paired reduction among its
+evaluated candidate moves by the saving over the reference and capped
+the share at one. For the four-unit intermediate in Fig.~\ref{fig:paired},
+the before- and after-mix completions cost 308 and 147 respectively,
+including the prefix. This move makes 161 units of saving available to
+the planner in a problem where the complete search saves 587. On 46 of 59 problems, one mix
 accounted for at least half the saving. The tested single-target
 recipes, run both with and without the reactant-cost tree, produced
 only six of the 253 candidate intermediate compositions. The remaining
 247 (98\%) appeared when search could introduce a mix before choosing
 a recipe. This intervention measures the value of a move to the given
-completion routine on selected wins.
+completion routine on selected wins. The comparison includes reuse within a single target.
 % E-80.
 
 \subsection{Do published methods make the same compositions?}

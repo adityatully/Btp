@@ -111,14 +111,18 @@ Algorithm~\ref{alg:search} summarizes the procedure.
 \label{alg:search}
 \begin{algorithmic}[1]
 \Require state $s_0$, simulations $K$ per move, budget $B$
-\State $P^\star \gets$ plain-planner completion of $s_0$ \Comment{first plan}
-\State $J_0 \gets \max(1, J(\text{root completion}))$
+\State $P^\star \gets$ plain-planner completion of $s_0$ \Comment{if feasible}
+\State Complete from $s_0$; offer the result if feasible
+\State Set $J_0$ from root cost, else incumbent cost, else 1; floor at 1
 \State $r \gets s_0$
 \While{$r$ is not terminal \textbf{and} time $< B$}
   \For{$K$ simulations}
+    \If{CPU time exceeds $B$}
+      \State \Return cheapest feasible incumbent seen, if any
+    \EndIf
     \State descend from $r$ by~\eqref{eq:puct} to an unexpanded child $s$
     \State $P \gets$ prefix to $s$ + planner completion
-    \If{$P$ is legal \textbf{and} $J(P) < J(P^\star)$}
+    \If{$P$ is feasible and ($P^\star$ is absent or $J(P)<J(P^\star)$)}
       \State $P^\star \gets P$; record the time
     \EndIf
     \State back up $\max(-1, 1 - J(P)/J_0)$ ($-1$ if none)

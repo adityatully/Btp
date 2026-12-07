@@ -1,5 +1,6 @@
 """Build the paper exhibits from archived summaries, benchmark sets and recipe DAGs."""
 
+import csv
 import json
 import re
 from pathlib import Path
@@ -8,6 +9,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import numpy as np
 
 PAPER = Path(__file__).resolve().parents[1]
 ROOT = PAPER.parent
@@ -50,6 +52,49 @@ def table(name, columns, headers, rows, evidence):
     )
 
 
+def joint_mixture_row(instances):
+    with (PAPER / "data/joint-mixtures.csv").open() as source:
+        rows = list(csv.DictReader(source))
+    expected = {
+        x["instance_id"] for x in instances if x["metadata"]["cell"] == "mixture-many-multi-limited"
+    }
+    assert len(rows) == len(expected) and {r["id"] for r in rows} == expected
+    result = [r"\quad Joint mixtures", len(rows)]
+    for cutoff in (60, 900):
+        column = f"search_{cutoff}"
+        ratios = np.array([int(r[column]) / int(r["best_planner"]) for r in rows if r[column]])
+        counts = (sum(ratios < 1), sum(ratios == 1), sum(ratios > 1))
+        sample = np.random.default_rng(0).choice(ratios, (10_000, len(ratios)))
+        lo, hi = np.quantile(sample.mean(axis=1), [0.025, 0.975])
+        result.extend((" / ".join(map(str, counts)), f"{ratios.mean():.3f} [{lo:.3f}, {hi:.3f}]"))
+    return result
+
+
+def beam_comparison():
+    with (PAPER / "data/j4-cutoffs.csv").open() as source:
+        rows = list(csv.DictReader(source))
+    assert len(rows) == 6
+    assert {(int(r["width"]), int(r["seconds"])) for r in rows} == {
+        (w, t) for w in (1, 4, 16) for t in (60, 900)
+    }
+    body = []
+    for r in rows:
+        assert (
+            sum(int(r[k]) for k in ("lower", "tied", "higher"))
+            == int(r["pairs"])
+            == int(r["solved"])
+        )
+        interval = f"[{float(r['lo']):.4f}, {float(r['hi']):.4f}]"
+        body.append((r["width"], r["seconds"], r["solved"], f"{float(r['mean']):.4f}", interval))
+    table(
+        "beam",
+        "rrrrr",
+        ("Width", "CPU s", "Solved", "Mean", r"95\% CI"),
+        body,
+        "J4, j4-cutoffs.csv",
+    )
+
+
 def benchmarks():
     summary = (PAPER / "data/b1-summary.txt").read_text()
     stages = {
@@ -70,11 +115,14 @@ def benchmarks():
     rows = []
     for key, label in stages.items():
         name = f"test_{key}_v1"
-        n = len(json.loads((ROOT / f"benchmarks/{name}.json").read_text())["instances"])
+        instances = json.loads((ROOT / f"benchmarks/{name}.json").read_text())["instances"]
+        n = len(instances)
         early, late = (readings[name, cutoff] for cutoff in (60, 900))
         for entry in (early, late):
             assert int(entry[3]) + sum(map(int, entry[7].split("/"))) == n
         rows.append((label, n, early[7], early[8], late[7], late[8]))
+        if key == "s5":
+            rows.append(joint_mixture_row(instances))
     table(
         "stages",
         "lrrrrr",
@@ -87,7 +135,7 @@ def benchmarks():
             "Mean [95\\% CI]",
         ),
         rows,
-        "E-91, b1-summary.txt",
+        "E-91, b1-summary.txt and joint-mixtures.csv",
     )
     references = {
         "dfm": ("DFM", "kundu2022factor"),
@@ -255,6 +303,7 @@ def recipes():
 
 if __name__ == "__main__":
     benchmarks()
+    beam_comparison()
     time_comparison()
     removal_comparison()
     recipes()

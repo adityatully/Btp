@@ -31,9 +31,10 @@ worked examples where supplied, and replay applicable plans in the same
 engine. We run the search under the objective assigned to the paper in
 question and report the number of jointly scored instances. Costs at
 60 and 900 CPU seconds use the timestamped incumbent. Each problem is
-timed separately on the same workstation
-(\todo{CPU model, cores, memory}), with independent instances
-distributed across workers and one core per instance.
+timed separately on a dual-socket Intel Xeon Silver 4210R workstation
+(2.40 GHz, 20 physical cores, 40 logical CPUs, 251 GiB of OS-reported
+memory). Independent instances were distributed across workers, with
+one CPU-time budget per instance.
 % D-69, D-78, D-79, D-83; E-91.
 
 For a paired comparison with reference cost $J_i^{\rm ref}$, the reported
@@ -54,7 +55,8 @@ A mixed result does not establish statistical equivalence.
 \caption{Fluid-prioritized search against the best standalone planner on each instance.
 W/T/L counts lower, equal and higher costs among plans returned by the CPU cutoff.
 The mean is the paired search-to-planner cost ratio with its 95\% bootstrap interval.
-At 60 s, two instances in each of the multiple-target and limited-storage sets lacked a plan.}
+At 60 s, two instances in each of the multiple-target and limited-storage sets lacked a plan. The indented row is a subset of the preceding
+limited-storage set. Search returned 14 of its 15 plans by 60 s and all 15 by 900 s.}
 \label{tab:stages}\centering\small
 \input{tables/stages}
 \end{table*}
@@ -67,6 +69,17 @@ At 60 seconds the outcome on that same combination was 31 wins,
 16 ties and 53 losses. The fraction of instances improved therefore
 depends on how much planning time is available. All six sets had a plan
 for every instance by 900 seconds.
+
+The limited-storage set comprises seven groups of 15 instances. Only one
+group jointly requires several multireagent mixtures, repeated deliveries
+and limited storage. At 60 seconds search returned 14 plans in this group
+and the mean cost ratio was 1.158. At 900 seconds it returned all 15,
+with seven wins, two ties and six losses. The mean of 0.993 has a 95\%
+interval of $[0.939,1.060]$. These cases establish feasibility under
+the combined constraints; the estimated cost advantage over the planner
+on this subset remains uncertain. The separate held-out set consists of
+dilutions.
+% Subset of E-91 frozen records; paper/data/joint-mixtures.csv.
 % E-91.
 
 An exact search certifies some smaller instances. On the fluid objective
@@ -88,7 +101,11 @@ The mean and median are paired cost ratios. Lower denotes a supported reduction 
 \end{table*}
 Table~\ref{tab:specialists} reports a supported reduction for 12 of the
 16 original comparators, mixed outcomes for three, and insufficient
-coverage for one. Some methods handle a narrow subset extremely well.
+coverage for one. Holding the other criteria fixed, lowering the
+allowable loss fraction from 10\% to 5\% yields 11 supported reductions;
+raising it to 20\% yields 14. MTMD changes at the tighter threshold,
+and MTWM and SIMOP change at the looser threshold.
+Some methods handle a narrow subset extremely well.
 For example, the ratio to the network-flow sample-preparation method
 (NFSP) was 1.009 with a 95\% interval of
 $[0.980,1.044]$. MTWM had a mean ratio of 0.893 and a median of 1.000.

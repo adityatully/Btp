@@ -14,13 +14,9 @@
 \usepackage{cite}
 \usepackage{algorithm}
 \usepackage{algpseudocode}
-\usepackage{xcolor}
 \usepackage[hidelinks]{hyperref}
 
 \graphicspath{{figs/}}
-
-% \todo{...} marks text still to be supplied; it prints in red.
-\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
 
 \begin{document}
 
@@ -36,27 +32,26 @@ Demand and Storage Constraints on MEDA Biochips}
 \maketitle
 
 \begin{abstract}
-Sample preparation on a micro-electrode-dot-array (MEDA) biochip often
-has to deliver several target mixtures, each in a stated droplet volume
-and number of droplets, while the chip can hold only a few droplets at
-once. Among published MEDA methods we found none that handles repeated
+Sample preparation on a micro-electrode-dot-array (MEDA) biochip can require several target mixtures at specified droplet volumes and
+counts under a limit on stored droplets. Among published MEDA methods we found none that handles repeated
 demand for several multireagent targets under such a storage bound.
-We formulate this problem with exact integer compositions and solve it
+We formulate this problem with exact rational compositions and solve it
 with a Monte Carlo tree search over individual chip operations, in which
-a storage-aware sharing planner completes every partial plan. The
-completion prices a new intermediate droplet by what its remaining volume
-saves several mixes later. On 605 test instances in six sets, the search
+a storage-aware sharing planner completes every partial plan. The planner evaluates a new intermediate by the withdrawals it saves in later mixes. On 605 test instances in six sets, the search
 lowered mean fluid-prioritized cost relative to the best of four
 standalone planner variants in every set at 900 CPU seconds per instance,
-with mean cost ratios from 0.868 to 0.975. Against 16 reimplemented
+with mean cost ratios from 0.868 to 0.975. On the 15 limited-storage
+instances with repeated demands for multiple multireagent mixtures, all
+deliveries were met and the mean ratio was 0.993. Against 16 reimplemented
 published methods, each scored on its own objective and applicable
-instances, it gave a supported reduction for 12; three comparisons were
-mixed and one had too few instances. On 564 instances reconstructed from
+instances, 12 comparisons supported a cost reduction, three were mixed, and one
+had too few instances. On 564 instances reconstructed from
 a rotary-mixer dilution protocol it was never costlier under the MEDA
-cost. An intervention study locates the savings: on 46 of 59 winning
-development instances, a single search-selected mix accounted for at
-least half the saving. Learned value estimates could not separate
-sibling moves, so the final search uses a uniform prior.
+cost. On 46 of 59 selected development wins, one search-selected mix
+made at least half the saving available to the planner. Learned value
+estimates had insufficient precision to rank many sibling moves.
+Under matched CPU cutoffs, learned action priors gave no consistent
+advantage over the uniform prior used in the final method.
 % E-91 (stages, published methods), E-108 (MTDA), E-80 (intervention), E-46/E-49/E-82 (learning).
 \end{abstract}
 

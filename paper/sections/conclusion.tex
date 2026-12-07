@@ -12,30 +12,24 @@ minutes, increasing the number of legal actions examined at the root
 can leave the later decisions almost entirely to the greedy planner.
 % E-81, selected s4--s5 losses, nine completed cases.
 
-\subsection{Do the savings survive execution?}
-Reusing an intermediate keeps droplets on the chip longer, which could
-cost routing time or require a larger array. We executed the plans with
-list scheduling and droplet routing on simulated arrays of
-$30\times30$ to $100\times100$ cells. On $60\times60$ and larger
-arrays every plan from every producer completed without deadlock.
-On 405 multitarget instances our plans finished in 0.918 of the time
-of plans built without sharing (95\% interval $[0.901,0.934]$), so
-sharing saved time there. On single-target instances,
-however, our plans ran 6\% to 14\% longer than those of DFM, FacDA,
-DFMM, MRCM and e-MRCM, and against DFMM, MRCM and e-MRCM 5\% to 10\% longer on
-the multitarget instances they accept. Planning that sees execution
-cost is the subject of ongoing work.
-% E-90, E-92 (grid harness, D-88), default variant 60 x 60, unit_ticks 5.
-
 \subsection{Search time}
-The planner alone returns a plan in 0.1 to 2 seconds, whereas the
-search used its full 900-second budget on two thirds of the hardest
-validation problems. On single-target problems the final plan usually
-appears within seconds. The reported gains therefore cost far more
-computation than the planner, up to 900 seconds against at most two,
-a trade that suits offline protocol design better than on-line
-replanning.
-% E-63, E-101.
+On selected development problems the standalone planner took 0.1--2 CPU
+seconds. The reference used for the main test benchmark takes the best
+result from four planner variants. Among the 1,042 problem--objective
+pairs on which search eventually improved on every available baseline,
+running all four variants took a median of 32.1 seconds on the
+multitarget set and 33.6 seconds on the held-out set. On the same
+subsets, the median time at which search found its final improvement
+was 366.9 and 312.6 seconds, respectively. These conditional times
+describe the computational price of the observed wins.
+% E-63 (selected development subsets); E-101 (frozen test records).
+
+The reported 900-second scores use the last incumbent available by that
+CPU time. The search checks its budget between simulations. A completion
+already in progress can return after the cutoff: 32 of 1,815 test runs
+exceeded 990 seconds, and the longest took 2,442 seconds. Late
+improvements are excluded from the 900-second scores.
+% E-112.
 
 \subsection{Scope of the benchmark}
 The results also depend on the construction of the test sets and on the

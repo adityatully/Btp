@@ -80,6 +80,30 @@ Quadrupling or increasing it sixteenfold improved planner-only costs by
 5.6\% and 8.3\%. Inside search the equal-time ratios were 1.003 and 0.991.
 % E-109, E-111, E-118, E-119.
 
+\subsection{Comparing search policies with the same completion planner}
+A greedy rollout and two wider beam searches evaluated the same legal
+moves with the same completion planner on the fixed 110-instance
+development subset. The greedy variant retains one child per layer;
+wider beams retain up to four or sixteen distinct nonterminal states
+ranked by their cheapest completed plan. All variants retain a feasible
+incumbent as they search.
+\begin{table}[t]
+\caption{Beam cost divided by tree-search cost on jointly solved
+development instances. The tree search solved all 110 at both cutoffs.
+Lower ratios favor beam search. Intervals are paired 95\% bootstrap
+intervals for the mean.}
+\label{tab:beam}\centering\footnotesize
+\input{tables/beam}
+\end{table}
+At 60 seconds every beam width solved 109 problems, and its mean paired
+cost exceeded the tree search's by about 6\% (Table~\ref{tab:beam}).
+At 900 seconds all searches solved every problem. Greedy rollout cost
+3.9\% more on average. The difference narrowed to 1.5\% at width 16,
+where the interval includes one. Width 16 found cheaper plans on 23
+instances, tied on 59 and found dearer plans on 28. Thus the measured
+advantage of tree search was clearest against greedy selection.
+% J4: archived night1.jsonl, v3 at db0d921, beams at 4e8738c.
+
 \subsection{Remaining settings and time dependence}
 The tree-construction budget of 20\,000 was never exhausted on the 322
 development instances, and allowing one through eight additional split-tree
