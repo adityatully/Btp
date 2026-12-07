@@ -1541,7 +1541,103 @@ Format: date · decision · alternatives considered · why · evidence.
   (method and frontier) with B (novel shared intermediates) as the mechanism, C as a section;
   **Q-125 stays open until the user confirms it.**
 
+- **D-105 (2026-12-07) The claim: tree search over our planner; RL is a negative result (user,
+  closes Q-125).** User: "I am completely going off claiming anything about reinforcement
+  learning here. And our final method is obviously now tree search over our custom made
+  planner. RL will just appear in the report or the presentation as a complete detailed section
+  of what we tried and why did it even fail." So: the method is MCTS (uniform prior) with
+  storage-aware sharing-planner completions (method-v3, D-83); reused intermediates are the
+  mechanism (E-78, E-80, E-100); RL and learned guidance get their own section reporting why
+  they failed (E-22, E-36, E-46, E-49, E-82). Nothing in the paper, report or slides claims an
+  RL method or a gain from learning. Alt: "search over a planner, with learning where it is
+  weak" (Q-125's original wording), dropped because no learned component helped under matched
+  compute. Codex had already marked Q-125 closed on 2026-12-06 (E-124) without a decision entry;
+  this entry is the user's confirmation. Applies to the TCAD draft and the end-sem report (D-106).
+
+- **D-106 (2026-12-07) End-sem B.Tech. Project-I report and slides: scope (user).** Evaluation
+  2026-12-10; 15–20 page report, 10–15 slides for 10 minutes. **No routing:** routing appears
+  only as one future-work line; the execution and routing results (E-92, E-122–E-125) and the
+  sourcebook's sections 6.9 and 8.9 are left out. **Hardware:** name only the RTX A5000
+  workstation. Raw material: `notes/end_sem_report_sourcebook.md` (Codex, 2026-12-06), audited
+  2026-12-07 against this log and the data files and revised by Claude the same day (claim,
+  scope, corrections in its section 17). Workflow (user): Codex drafts the report and slides,
+  Claude reviews and has the final say. The 18 November progress report for Tom is copied to
+  `notes/report_sources/progress_2026-11-18.md` as reusable material. Found in the audit:
+  `test_s5-096`, the progress report's "hard example", is a loss (search 5,351 vs best planner
+  3,909, `paper/data/joint-mixtures.csv`); all four planner variants give 734 on
+  val_emrcm-0007 (re-run on current code).
+
+- **D-107 (2026-12-07) The planner and the search are one method; published methods are the
+  competition (user).** User: "The planner is also mine, and we are searching on top of my
+  method only. And there doesn't exist any published baselines for that. So basically, I don't
+  want my two methods to be competing to each other." So the report and slides lead with the
+  published comparisons (E-85, E-91, E-96, E-108) and show the planner comparison as what the
+  search adds on top of the planner (E-91: 0.868–0.975 by set). Facts kept: the search starts
+  from the plain sharing pass's plan (D-79), so it always has a plan and never ends above it;
+  the table's reference is the cheapest of four planner variants run separately, which can end
+  below the search on the largest problems (15 combined cases on par, E-124; `test_s5-096`
+  3,909 vs 5,351, used for scale only). No win/loss counts between the two in the abstract,
+  headline or slides. Applies to the end-sem report (D-106); the paper's framing is to be
+  checked against it later.
+
 ## 4. Experiments and results
+
+### E-125 (2026-12-06) Action-driven routing matches held-out A* trajectories
+
+SPEC 0.60. Ran `uv run python scripts/replay_routes.py outputs/route_bench/val_split057.jsonl.gz
+--fold 0 --actions` on the same four problem IDs as E-123, across 26 recorded runs and
+4,038 calls (2,422 with two requests). `RoutingEnv` receives requests, pre-call reservations,
+the split choices and per-tick landing actions. It calculates every footprint, release,
+merge and arrival. Each frame was compared with A* by tick, physical body ID and rectangle,
+active regions and terminal status. Each whole request's arrival was also compared.
+
+All 3,296 successful calls matched across 118,935 tick advances, 125,995 translations,
+1,262 pivots and 2,026 split trips. Including initial and failed frames, 122,973 frames
+matched. On val_s4-001, construction, 30x30_u5, call 0, body 2 arrived at tick 20 and
+body 1 at tick 31. The reference reconstructs half paths by rerunning A* (E-123).
+
+The other 742 calls have no recorded actions. All reproduced the pre-call state after
+abort. With unsplit reset, 603 rejected a source at release; 132 rolled back after one
+legal wait and 7 directly after reset. This checks rollback; feasibility with another
+policy is unmeasured. Output: `outputs/route_bench/val_split057_actions_fold0.json`.
+
+### E-124 (2026-12-06) TCAD revision from archived B1 and J4 runs
+
+The last 15 fluid-objective cases in `benchmarks/test_s5_v1.json` jointly require multiple multireagent targets, repeated demand and limited storage. In the archived `outputs/bench/b1_v3_all.jsonl` (E-91), search versus the best of four standalone planners gives 4/1/9 wins/ties/losses and one unsolved at 60 CPU seconds. The mean paired ratio is 1.158 [1.018, 1.333]. At 900 seconds all 15 have plans, with 7/2/6 and 0.993 [0.939, 1.060]. Per-instance costs are in `paper/data/joint-mixtures.csv`.
+
+J4 in `outputs/ablation/night1.jsonl` contains the same 110 development IDs at repeat 0 for the default tree search (`db0d921`) and beam widths 1, 4 and 16 (`4e8738c`). At 60 seconds the tree search solved all 110 and each beam solved 109. At 900 seconds every variant solved all 110. The mean beam/tree ratios at 900 seconds were 1.03945, 1.01628 and 1.01480. The paired 95% bootstrap interval for width 16 spans one [0.99949, 1.03161]. All six cutoff summaries and paired counts are in `paper/data/j4-cutoffs.csv`. This analysis used existing runs.
+
+### E-123 (2026-12-06) Healthy-chip reference replay for routing
+
+SPEC 0.59, `src/meda/envs/route_replay.py`, `scripts/replay_routes.py`. The replay
+rebuilds the chip from each saved call and checks the full A* result. It steps through
+physical footprints, including each half of a split until the merge. The saved result
+contains only the path after merging, so the individual half paths have no historical
+per-tick reference in this corpus.
+
+The first construction call for val_s4-001 on 30x30_u5 has two requests. Replay matched
+both paths from tick 15 to 31; both goals were (5, 8). The input is coe9's
+`outputs/route_bench/val_split057.jsonl`. The held-out group is assigned by hashing the
+problem ID so all producers and platform sizes for a problem stay together.
+Fold 0 (val_s4-001, val_s4-029, val_s5-031, val_s5-038) matched on all 4,038 calls
+from 26 runs, including 2,422 two-request calls and 742 recorded failures.
+Replay advanced through 118,935 ticks. This measures reference agreement only.
+
+### E-122 (2026-12-05) Split pilot and 30 x 30 placement deadlock
+
+coe9, SPEC 0.57: paired `outputs/routing_gap/coe9_pilot_turn052.jsonl` and
+`coe9_pilot_split057.jsonl` by instance, producer and grid, 25 instances, 77 plans per grid,
+u5. On 60 x 60 all 77 finished in both modes, 71 faster, 6 slower, median makespan saving
+9.20%. On 30 x 30, 69 finished both ways (60 faster, 9 slower, median saving 9.21%),
+2 finished only with splits, 1 only without, 5 neither. Enable splits by default on the
+60 x 60 platform, leave other sweep sizes opt-in (SPEC 0.58).
+
+Local replay of val_s4-038, share_mrcm_look3, same plan: turning only 1455 ticks. With
+splits, the third routing call first used a split (body 32, volume 2, op 68, released at
+45). At tick 694 the executor deadlocked with 78 operations left, 24 stored droplets,
+no removals pending, and all 16 ready operations waiting for placement space. This
+identifies the terminal bottleneck; it does not attribute the deadlock to that first split
+alone. Router benchmark `outputs/route_bench/val_split057.jsonl`: 154 run records.
 
 ### E-1 (2026-10-13) Exact search on the hand-checked cases (M5)
 - All 10 `tiny_exact_v1` optima proved in 4.7 s total, after matching each instance's accuracy

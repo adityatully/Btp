@@ -796,8 +796,9 @@ E-49: the head picks the planner's cheapest sibling 0.39 (bound 0.36). The head 
 global token, never the candidates or hints, and was always trained to hit the cost. Arms:
 moves-reading, ranking loss, both, and the control; useful at >= 0.55.
 
-**Q-125 Change the claim to search over a planner, with learning where it is weak?** · **Open,
-waiting on the user (plan 4.2)** (2026-11-03, after E-49)
+**Q-125 Change the claim to search over a planner, with learning where it is weak?** · **Closed → D-105 (user, 2026-12-07).** The claim is tree search over our planner (method-v3) under demand and storage constraints; reused intermediates explain the savings. Nothing claims RL: RL and learned guidance get their own section on what was tried and why it failed. (Codex marked it closed 2026-12-06 with E-124; D-105 is the user's confirmation.)
+
+Original question (2026-11-03, after E-49).
 Six value-head attempts (E-40, E-43, E-45, E-46-E-49) show the head cannot replace the planner's
 finish on s4-s5: the gap between sibling moves is ~1% of the cost, and neither the target, the
 data nor the amount closes it. Search with planner finishes beats the best planner on 85 of 99
@@ -982,7 +983,7 @@ runs=leaf_mrcm_budget4x,leaf_mrcm_budget16x,leaf_blend2,leaf_blend8`. **Closed (
 2026-11-23):** at 900 s 4x 1.003 and 16x 0.991, level (s3 3.4% cheaper at both); blend 2 dearer
 on s4-s5, 8 level. Both numbers kept.
 
-**Q-164 Why does each planner recipe exist?** · **Open → plan 6.9** (user, 2026-11-20) The
+**Q-164 Why does each planner recipe exist?** · **Closed (E-114)** (user, 2026-11-20) The
 recipes answer "how can this droplet be made from what is on the chip": 0 mixes (direct), 1 mix
 (one mix), up to d mixes stacking leftovers (chain), or from pure fluids only (split tree, MRCM
 tree: the only recipes that can always make a target). Direct and one mix are argued. The chain
@@ -995,8 +996,8 @@ removing the chain costs 12.9% (plain) / 3.0% (MRCM base), the split tree 19.1% 
 half (J7r) is read. **Closed (E-114, 2026-11-21):** inside the method, no chain costs 6.1%,
 no MRCM 13.4%, and without the split tree 77 of 110 problems get no plan at all.
 
-**Q-163 Do chain depth 4 and more target orders make method-v3 cheaper?** · **Open → plan
-6.9, J7** (E-109, 2026-11-20) In the planner alone chain depth 4 is 4.8% cheaper than 3 (10x
+**Q-163 Do chain depth 4 and more target orders make method-v3 cheaper?** · **Closed (E-111,
+E-115): depth 3 kept (user, 2026-11-21); 4 orders justified as a time trade (E-111)** (E-109, 2026-11-20) In the planner alone chain depth 4 is 4.8% cheaper than 3 (10x
 the time) and the best of 36 orders 4.2% cheaper than the 4 rules on > 4 targets, so neither
 number is at its saturation point. The search may make up both (it tries other moves); check
 with method-v3 at its leaves: `ablation.py runs=v3,leaf_chain4` and more orders.

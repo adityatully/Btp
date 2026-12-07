@@ -268,10 +268,19 @@ Written from `notes/paper_log.md`.
   contributions, figure and table list with their E-IDs), then the venue choice (TCAD direct
   or the ESWEEK journal track).
 - **7.2 First draft (D-104):** Codex draft revised against the log. *Done 2026-12-05: 9 pages,
-  builds.* Next: the user confirms the claim (Q-125), then the missing figures (two-plan example
-  val_emrcm-0007, method overview), the CPU spec, and the authors.
+  builds.* Revised 2026-12-06 (E-124): method and benchmark lead, shared intermediates explain the gains, and learned guidance is a separate negative result. Added the two-plan figure, joint-constraint subgroup, J4 and CPU specification. Author details are reserved for the authors.
+  Claim confirmed by the user 2026-12-07 (D-105, Q-125 closed): tree search over our planner;
+  RL only as a section on what failed and why.
+- **7.3 End-sem B.Tech. report and slides (D-106):** due 2026-12-10, from
+  `notes/end_sem_report_sourcebook.md` (audited 2026-12-07). No routing beyond one future-work
+  line; hardware = the A5000 workstation only. Codex drafts, Claude reviews (final say).
+  *Sourcebook revised 2026-12-07.* Next: front-page details from the user, then Codex's draft.
 
 ### Phase 8. Execution: scheduling, routing, washing (D-84, 2026-11-12)
+
+2026-12-05 (E-122): split pilot and router-call recording finished. Splits enabled on the
+default 60 x 60 platform; 30 x 30 stays opt-in after a placement deadlock. Next: read the
+request counts and failures in the recording, then the healthy-chip gym replay and degradation baseline.
 
 Design: SPEC 14 (harness) from the user's execution document. The question every step serves
 (Q-145): **do the savings from shared intermediates survive execution, and if not, can planning
@@ -328,7 +337,7 @@ only where search is too slow (the router is the likely place). No RL scheduler 
   supervisor's Dijkstra on 1-2 droplets (*done 2026-11-17, E-99: A* optimal; after D-93, SPEC
   0.51, it matches the paper's model on its 5 chips and 200 random ones; the paper's 2 -> 1 + 1
   split is 20-50% faster there*); (4) router calls from executor runs saved as a
-  benchmark (*built 2026-11-18, SPEC 0.55: `route_bench.py`; full build on coe9 pending*); (5) a routing gym on the same physics, *with electrode degradation as an option (D-95, 2026-11-17; Elfar model, D-102; baseline: A* replanning after failed moves)*; (6) MARL (MAPPO, shared network). Module vs
+  benchmark (*built 2026-11-18, SPEC 0.55: `route_bench.py`; coe9 split057 corpus built, 154 runs (E-122)*); (5) a routing gym on the same physics (healthy-chip reference replay E-123; action-driven environment matched held-out A* frames and arrivals, E-125, 2026-12-06; next add degradation and the A* replanning baseline), *with electrode degradation as an option (D-95, 2026-11-17; Elfar model, D-102; baseline: A* replanning after failed moves)*; (6) MARL (MAPPO, shared network). Module vs
   routing-based synthesis stays open (Q-151, Q-152).
 
 ## 5. Waiting on the user (only when the step is reached)
