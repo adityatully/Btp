@@ -1590,6 +1590,32 @@ Format: date · decision · alternatives considered · why · evidence.
 
 ## 4. Experiments and results
 
+### E-126 (2026-12-08) Published methods on the opening example val_emrcm-0007
+
+For the report's opening example (user asked to compare it with published methods, not our
+planner). All 16 published methods + MTDA run on `val_emrcm-0007` (3 fluids, target
+29:414:69 / 512, 4 units, M = 8, S = 32) through `bench.published` on current code (`b915265`
++ working tree), Mac; script `scripts/example_published.py`.
+Geometric (fluid) cost; plans validated by replay.
+
+| Method | Fluid cost | S / R / B | Mixes | Waste |
+|---|---:|---|---:|---:|
+| Search (E-78) | 147 | 1 / 8 / 3 | 8 | 8 |
+| MTWM | 178 | 1 / 12 / 2 | 5 | 11 |
+| DFMM, Fukui | 670 | 8 / 15 / 6 | 7 | 25 |
+| MTMD | 945 | 12 / 16 / 8 | 9 | 32 |
+| Our planner (4 variants) | 734 | 8 / 22 / 6 | 8 | 32 |
+
+MRCM and e-MRCM: no plan (search budget of 2,000,000 children exceeded). The other 10 of the
+16, and MTDA: not applicable (two-fluid dilution methods).
+- **Reading.** The search is cheapest; the best published method that accepts the instance
+  (MTWM) costs 21% more (4 more reagent units, 3 more waste, 3 fewer mixes).
+- **Caution for the report:** the 1:2:1 intermediate is *not* unique to the search on this
+  instance: MTMD's plan also makes (1, 2, 1)/4 (as a step of its 1:1 chain) but does not
+  reuse it, at cost 945. The planner runs and MTWM, DFMM and Fukui do not make it. "No other
+  method finds it" must stay scoped to E-100 (904 of 1,012 wins reuse a composition absent
+  from every published plan for that problem), not to this example.
+
 ### E-125 (2026-12-06) Action-driven routing matches held-out A* trajectories
 
 SPEC 0.60. Ran `uv run python scripts/replay_routes.py outputs/route_bench/val_split057.jsonl.gz
