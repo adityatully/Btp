@@ -1,8 +1,38 @@
-% Chapter 6, about 1 page. Source: sourcebook 9. Routing appears only here, as one line (D-106).
 \chapter{Conclusion and Future Work}
-
 \section{Conclusion}
-\pending{conclusion, sourcebook 9.1}
+Our method constructs a single MEDA mixing graph for multiple target
+compositions and repeated deliveries under a fixed storage limit.
+Against 16 published methods, each judged on its own objective, it was
+cheaper than 12 and mixed against three, and it returned a valid plan for
+every one of 4,075 test problems. On top of our planner, the search lowered
+the mean fluid-prioritized cost in each of the six test sets at 900 CPU
+seconds per instance.
+The search can introduce a mixture before any target recipe calls for
+it. Completing the remaining deliveries then gives that choice a price
+that includes both the new mixture and the inputs it saves. The paired
+intervention shows that, on selected winning cases, a single mix can
+make much of the eventual saving available to the planner. The removal
+experiments explain why the combination works: the split tree often
+provides the first feasible plan, while the backward chain and the
+reactant-cost tree lower its cost.
 
-\section{Future work}
-\pending{future work, sourcebook 9.2}
+Learning did not help. Imitation followed by PPO solved simple stages,
+but the learned values were too imprecise to rank nearby operations, and
+a learned prior did not beat a uniform one at equal CPU time. The final
+method therefore uses no trained network.
+
+\section{Limitations and future work}
+On long plans the search decides only the first few operations. In nine
+large development cases where search did not reach our best planner
+variant, the tree chose zero to two of 22 to 174 operations and the
+planner supplied the rest; finishing the same prefix with a slower
+lookahead reached that variant's cost in four of them. When a single
+completion takes minutes, few trials fit in the budget, so the later
+decisions fall almost entirely to the greedy planner.
+% E-81, selected s4--s5 losses, nine completed cases.
+
+
+On e-MRCM's four- and five-fluid protocol, our costs remain above the aggregates printed in that paper, although differences in accounting limit that comparison.
+% E-96.
+
+Future work has five directions. (i) Faster completions: a next experiment would reuse partial recipe evaluations and interrupt costly completions at a deadline. It should measure the time to a first feasible plan, the number of branches examined, and cost at the same CPU cutoff. A larger held-out sample of multireagent targets with repeated demand and limited storage would also tighten the estimate for the joint constraint case. (ii) Deeper search on long plans, so that the tree, and not only the planner, decides later operations. (iii) Better recipes for four- and five-fluid mixtures. (iv) Sensitivity of the plans to the cost weights. (v) Execution on the chip: the validated mixing graphs can serve as inputs to scheduling, placement and droplet routing.

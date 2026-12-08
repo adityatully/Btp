@@ -41,6 +41,7 @@
 \input{frontpage}
 
 \pagenumbering{roman}
+\setcounter{tocdepth}{0}
 \tableofcontents
 \clearpage
 
@@ -56,9 +57,12 @@
 \input{chapters/06_conclusion}
 
 \clearpage
+\renewcommand{\bibname}{References}
+\phantomsection\addcontentsline{toc}{chapter}{References}
 \bibliographystyle{IEEEtran}
-% Remove \nocite{*} once the chapters cite their sources; until then it lists every entry.
-\nocite{*}
+% Single-spaced, small references keep the list to one page.
+\begin{singlespace}\small
 \bibliography{../paper/refs}
+\end{singlespace}
 
 \end{document}

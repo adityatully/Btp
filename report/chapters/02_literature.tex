@@ -1,19 +1,75 @@
-% Chapter 2, about 3 pages. Source: sourcebook 5. Cite from ../paper/refs.bib (keys in
-% sourcebook 10). Coverage table: notes/report_sources/progress_2026-11-18.md.
-\chapter{Literature Survey}
+\chapter{Literature Survey}\label{sec:related}
 
-\section{DMFB and MEDA sample preparation}
-% Sourcebook 5.1 (DMFB vs MEDA table), 5.2 A-B.
-\pending{DMFB vs MEDA, equal-volume and MEDA dilution methods, sourcebook 5.1--5.2}
+\section{Which operations can a synthesis method exploit?}
+\begin{table}[htbp]\centering\small\setstretch{1}
+\caption{Operations available to a synthesis algorithm in the two chip models.}
+\begin{tabularx}{\linewidth}{@{}lXX@{}}\toprule
+Decision & Conventional digital microfluidic biochip (DMFB) & Micro-electrode-dot array (MEDA) in this project\\ \midrule
+Input ratio & Combine equal input volumes. & Choose integer input volumes within the mix limit.\\
+Droplet size & Unit droplets enter each mix--split cycle. & Stored droplets can have different volumes.\\
+Splitting & Split the mixed product into two equal daughters. & Withdraw a portion and retain the rest for another mix.\\
+Storage & Retain a daughter in a free cell for later use. & Count each live droplet against the capacity after each action.\\
+\bottomrule\end{tabularx}\end{table}
+Equal-volume mix--split operations produce dyadic concentrations. Network flow selects intermediates for that setting~\cite{dinh2014flow}, simulation-guided search picks mix--split chains~\cite{bera2021simop}, common subtrees serve repeated demand~\cite{shalu2018demand}, and DDMT accounts for the cells needed to hold droplets~\cite{poddar2021demand}. On MEDA the algorithm also chooses input volumes. Integer factorization~\cite{kundu2022factor}, droplet-size-aware preparation~\cite{li2017wspm}, generic platform models~\cite{poddar2022generic}, splitting trees~\cite{dong2024trees} and aliquot-based synthesis~\cite{poddar2020robust} exploit that freedom in different ways. Table~\ref{tab:methods} lists the 16 published methods we compare against.
 
-\section{Multi-target preparation, reuse, demand and storage}
-% Sourcebook 5.2 C, 5.3 coverage table.
-\pending{multi-target and reuse methods, coverage table, sourcebook 5.2--5.3}
+\begin{table}[htbp]\centering\small\setstretch{1}
+\caption{Published comparators in the main benchmark. The year and citation identify the source used for the implementation. The last column gives the objective used for grading.}\label{tab:methods}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}Xll@{}}\toprule
+Label & Method & Source & Objective\\ \midrule
+DFM & Division-by-factor method & 2022~\cite{kundu2022factor} & steps\\
+FacDA & Factorization-based dilution algorithm & 2022~\cite{kundu2022factor} & fluid\\
+Generic & Generic sample preparation for different microfluidic platforms & 2022~\cite{poddar2022generic} & steps\\
+DFMM & Division by factor method for mixing & 2022~\cite{kundu2022dfmm} & waste\\
+MRCM & Multiple-reactant cost minimization & 2019~\cite{liang2019mrcm} & fluid\\
+NFSP & Network-flow-based optimal sample preparation & 2014~\cite{dinh2014flow} & fluid\\
+e-MRCM & Extended multiple-reactant cost minimization & 2020~\cite{liang2020multitarget} & fluid\\
+MTWM & Multitarget waste minimization & 2023~\cite{kundu2023mixing} & waste\\
+Robust aliquot & Robust multitarget sample preparation using aliquots & 2020~\cite{poddar2020robust} & waste\\
+MTMD & Multitarget multidemand & 2018~\cite{shalu2018demand} & waste\\
+DDMT & Demand-driven multiple-target sample preparation & 2021~\cite{poddar2021demand} & steps\\
+TVODA & Target volume oriented dilution algorithm & 2022~\cite{kundu2022factor} & fluid\\
+WSPM & Droplet-size-aware, error-correcting sample preparation & 2017~\cite{li2017wspm} & fluid\\
+Dong & Reactant and waste minimization using splitting trees & 2024~\cite{dong2024trees} & fluid\\
+Fukui & Cost reduction by reusing intermediate droplets & 2024~\cite{fukui2024reuse} & fluid\\
+SIMOP & Simulation-guided optimization for sample preparation & 2021~\cite{bera2021simop} & waste\\
+\bottomrule\end{tabularx}\end{table}
 
-\section{Search and learning for design automation}
-% Sourcebook 5.2 D. Learning is investigated and a negative result (D-105).
-\pending{MCTS/PUCT and learning approaches, sourcebook 5.2 D}
+\section{Where does an intermediate come from?}
+Liang \emph{et al.}\ construct low-reactant-cost mixing trees and extend
+them to share operations across targets~\cite{liang2019mrcm,liang2020multitarget}.
+Kundu and Roy minimize waste within single-target mixture graphs and extend
+sharing across a set of target ratios~\cite{kundu2022dfmm,kundu2023mixing}.
+Fukui and Yamashita reduce reagent consumption by reusing intermediate
+droplets in MEDA preparation~\cite{fukui2024reuse}. Our planner draws on
+this work directly. A reactant-cost tree is one of its available recipes,
+and residual volume from any recipe can supply a later delivery. The outer
+search changes how a candidate intermediate enters the plan. It can
+introduce a legal mix before selecting any target recipe, then use the
+remaining deliveries to evaluate the resulting droplet.
+
+Kumar \emph{et al.}\ address repeated demand on a rotary mixer by
+scheduling preparation to reduce storage use and completion time~\cite{kumar2016kms}.
+Continuous-flow chips offer a further point of comparison. Kamal
+\emph{et al.}\ co-design a dilution algorithm, segmented rotary mixer and
+storage architecture~\cite{kamal2020mtda}. One rotation may implement a
+mix that takes several binary merges under~\eqref{eq:mix}. We therefore
+report both counts in the protocol comparison.
+
 
 \section{Problem statement and research gap}
-% Sourcebook 5.4.
-\pending{formal problem statement and gap, sourcebook 5.4}
+Among the reviewed methods, DDMT combines demand with a storage constraint on equal-volume dilutions. The MEDA mixture methods support unequal input volumes and reuse across targets. The combination we study requires specified copies of several multireagent mixtures under a storage limit after every operation. A recipe for one target can consume material reserved for another. Consequently, feasibility depends on the order of operations as well as the individual recipes.
+
+\begin{table}[htbp]\centering\small\setstretch{1}
+\caption{Capabilities in selected published formulations. Multiple fluids means at least three reservoir fluids. A dash means the formulation omits that requirement.}\label{tab:coverage}
+\begin{tabular}{@{}lccccc@{}}\toprule
+Method & Unequal & Multiple & Multiple & Repeated & Storage\\
+ & inputs & fluids & targets & demand & bound\\ \midrule
+e-MRCM~\cite{liang2020multitarget} & Yes & Yes & Yes & --- & ---\\
+MTWM~\cite{kundu2023mixing} & Yes & Yes & Yes & --- & ---\\
+Robust aliquot~\cite{poddar2020robust} & Yes & --- & Yes & Yes & ---\\
+MTMD~\cite{shalu2018demand} & --- & Yes & Yes & Yes & ---\\
+DDMT~\cite{poddar2021demand} & --- & --- & Yes & Yes & Yes\\
+This project & Yes & Yes & Yes & Yes & Yes\\ \bottomrule
+\end{tabular}\end{table}
+
+The question is whether a planner can identify a useful intermediate before any target recipe asks for it. One approach learns a policy from example plans. Another tries legal next operations, judges each by a complete plan, and shares the trials with Monte Carlo tree search~\cite{silver2017zero}.

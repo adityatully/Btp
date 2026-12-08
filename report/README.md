@@ -68,3 +68,5 @@ make watch    # rebuilds on every save; open main.pdf in Skim to see changes liv
 ## Review log
 
 Claude records each review in `REVIEW.md`: what was checked, what was changed, and why.
+`REVIEW.md` also lists **suggested additions** with a status column: build only rows marked
+*approved*.

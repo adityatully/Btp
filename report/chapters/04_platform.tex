@@ -1,14 +1,32 @@
-% Chapter 4, about 1 page. Source: sourcebook 7. Hardware: the A5000 workstation only (D-106).
 \chapter{Simulation Platform and Requirements}
+\section{Implementation and workstation}
+The simulator runs in Python. Its core stores compositions as exact rational numbers and checks delivered volume and storage after each transition. The Gymnasium environment exposes the same legal operations to the PyTorch policy. Configuration files specify the chip limits, cost profile and training settings. Experiments ran on the RTX A5000 workstation. The planner uses CPU time to evaluate branches, while the learning code can use the GPU.
+% SPEC; D-106.
+\section{Benchmark design}
+The main benchmark contains
+605 instances grouped by the constraints they impose. Single-target
+dilutions and mixtures establish the cost of preparing one delivery.
+The next sets introduce repeated demand, multiple compositions, and
+limited storage. A held-out combination consists of multitarget dilutions
+with repeated demand and limited storage. Each instance specifies the
+input fluids, target vectors, admissible tolerance, output volumes,
+maximum mix volume and storage capacity. The instances span two to six
+reservoirs, one to ten targets, one to four deliveries per target, and
+mix-volume limits of three to ten units. The first four sets allow 32
+occupied droplet positions. Limited-storage and held-out instances allow
+two to sixteen. Feasible witness plans accompany
+the generated problems. We evaluate the same instances under fluid-,
+steps- and waste-prioritized costs, yielding 1,815 problem--objective pairs. We call this benchmark B1.
+B2 reconstructs experiments from published papers: B2a from their printed examples and
+tables, B2b from e-MRCM's protocol. B3 restricts the engine to equal-volume mixing to check
+it against specialized dilution solvers, and a fourth set follows MTDA's protocol.
+% D-68, D-69, D-70, D-71; E-86, E-91, E-96, E-108.
 
-\section{Software}
-\pending{software stack, sourcebook 7.1}
 
-\section{Hardware}
-\pending{A5000 workstation; CPU-second budgets, sourcebook 7.2}
-
-\section{Benchmarks}
-\pending{benchmark sets and ranges, sourcebook 7.3}
+We froze the test instances before comparing methods and used separate development sets for tuning. The held-out set combines constraints reserved during development.
 
 \section{Reproducibility}
-\pending{checks and safeguards, sourcebook 7.4}
+We reimplemented the 16 published comparators and the separate MTDA protocol from their papers. The same exact simulator replays their plans and ours, checking withdrawals, storage and deliveries and scoring each valid plan under the same cost weights. This makes each paired comparison traceable to the operations each method actually used.
+% E-85, E-91, E-108; SPEC 10.4.
+
+We record each improvement with its CPU timestamp to compare plans at a common deadline. On small instances, exact search can also certify the minimum cost.

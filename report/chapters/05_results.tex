@@ -1,36 +1,109 @@
-% Chapter 5, about 4-5 pages. Source: sourcebook 8. Order (D-107): published methods lead;
-% the planner comparison is "what the search adds on top of our planner".
-% Tables: \input{../paper/tables/<name>} (stages, specialists, removals, beam).
-\chapter{Results and Discussion}
+\chapter{Results and Discussion}\label{ch:results}
+\section{Published-method comparisons}
+The first four suites in Table~\ref{tab:suites} account for the 4,075 test problems. MTDA is a separate reconstruction of a rotary-mixer protocol.
+% E-85, E-86, E-91, E-96, E-107, E-108.
+\begin{table}[htbp]\centering\small\setstretch{1}
+\caption{Benchmark sources, sizes and results. Each comparison uses the cases on which both methods returned a plan.}\label{tab:suites}
+\begin{tabularx}{\linewidth}{@{}lrp{3.1cm}X@{}}\toprule
+Suite & Cases & Source & Result\\ \midrule
+B1 & 605 & Six project test sets & Lower cost in 12 of 16 method comparisons.\\
+B2a & 132 & Published examples and dilution sweeps & Lower cost in 11 comparisons. All ten Dong cases tied.\\
+B2b & 2,847 & e-MRCM protocol & Mean fluid-cost ratio of 0.802 on 863 e-MRCM cases.\\
+B3 & 491 & Equal-volume dilution sweep & Compared with NFSP on 441 jointly solved dilutions.\\
+MTDA & 564 & Rotary dilution protocol & Under MEDA accounting, 553 cheaper plans and 11 ties.\\ \bottomrule
+\end{tabularx}\end{table}
 
-\section{Correctness and benchmark design}
-% Sourcebook 8.1 (E-1, E-5).
-\pending{exact checks and benchmark design, sourcebook 8.1}
+On the 132 problems reconstructed from four papers' printed examples and tables, including 125 from a single dilution table~\cite{poddar2022generic}, our method reached the proved minimum step count on all 108 cases with a step-count certificate.
+% E-85.
 
-\section{Comparison with published methods}
-% Sourcebook 8.4 (E-85, E-91, E-96, E-108); table ../paper/tables/specialists.tex.
-\pending{16 published methods, four benchmarks, sourcebook 8.4}
+We average search-to-reference cost ratios over jointly solved instances. The decision rule was fixed before the final runs. A reduction is supported if the upper endpoint of the paired 95\% bootstrap interval falls below one and losses occur on at most 10\% of instances (10,000 resamples). A lower endpoint above one favors the reference. Other outcomes are mixed, and fewer than ten pairs are insufficient for a verdict. Tightening the loss threshold to 5\% gives 11 supported reductions on B1, while relaxing it to 20\% gives 14.
+% D-69.
+\begin{table}[htbp]\centering\caption{Search cost against published methods on applicable main-benchmark instances at 900 CPU seconds. Mean and median are our cost divided by the method's, so values below 1 favour our method. W/T/L counts cheaper, equal and dearer plans.}\label{tab:specialists}\resizebox{\linewidth}{!}{\input{../paper/tables/specialists}}\end{table}
+The published methods returned plans on between 9 (Dong) and 213 (Fukui) of the 605 main-benchmark problems. Our method planned all 605 and all 4,075 across the four suites. Table~\ref{tab:coverage} shows why coverage differs: methods may require two fluids, equal-volume mixing or a single delivery per target.
+% E-91, E-85, E-86, E-96.
+\begin{figure}[htbp]\centering
+\includegraphics[width=.96\linewidth]{benchmark-coverage.pdf}
+\caption{Main-benchmark problems with a returned plan, out of 605. Each bar counts distinct problems for the method's designated objective.}\label{fig:coverage}
+\end{figure}
 
-\section{What the search adds on top of our planner}
-% Sourcebook 8.2-8.3 (E-91, E-124); table ../paper/tables/stages.tex.
-\pending{six-set result and the 15 combined cases, sourcebook 8.2--8.3}
+The largest average reductions were against DDMT on steps-prioritized cost (mean cost ratio 0.419 over 59 problems, about 58\% lower) and MTMD on waste-prioritized cost (0.475 over 103 problems, about 53\% lower). Part of this difference reflects the mixing operations available: both comparators require equal input volumes, while MEDA permits unequal inputs.
+% E-91.
 
-\section{Distance from proved optima and time}
-% Sourcebook 8.5 (E-91, E-101).
-\pending{optimum gaps and time, sourcebook 8.5}
+Restricting the same method to $M=2$ gives a direct test against NFSP, an optimal specialist for its equal-volume dilution model~\cite{dinh2014flow}. Across the B3 precision groups, the mean fluid-cost ratio to NFSP was 1.000 at precisions 4--6 and rose to 1.053 at precision 8; the B1 comparison was mixed (1.009, 95\% interval 0.980--1.044).
+% E-86, E-91.
 
-\section{Where the search's gain comes from}
-% Sourcebook 8.6 (E-78, E-80, E-100).
-\pending{novel reused intermediates, sourcebook 8.6}
+Mix counts depend on the hardware because a multi-input mixer can perform in one operation what our simulator records as several binary merges.
+% F-19, E-96, E-108.
+\section{What search adds to the planner}
+\begin{table}[htbp]\centering\caption{Fluid-prioritized cost relative to the best of four separately run planner variants. Ratios below one indicate a saving. Joint mixtures are a subset of the limited-storage row.}\label{tab:stages}\resizebox{\linewidth}{!}{\input{../paper/tables/stages}}\end{table}
+Search lowered mean fluid-prioritized cost in all six sets. On the held-out dilutions it won 31 times, tied 16 and lost 53 at 60 seconds. At 900 seconds these counts were 59, 15 and 26. Extra time allowed more early mixes to be tested.
 
-\section{Ablations and sensitivity}
-% Sourcebook 8.7-8.8; tables removals.tex, beam.tex; Fig. sweeps.pdf.
-\pending{recipe removals and hyperparameter sweeps, sourcebook 8.7--8.8}
+Only one limited-storage group jointly requires several multireagent mixtures and repeated deliveries. At 60 seconds search returned 14 plans in this group
+and the mean cost ratio was 1.158. At 900 seconds it returned all 15,
+with seven wins, two ties and six losses. The mean of 0.993 has a 95\%
+interval of $[0.939,1.060]$. Search found feasible plans for all 15 under the combined constraints. The interval includes 1, so the data do not resolve which approach has the lower mean cost on this subset. The separate held-out set consists of
+dilutions.
+% Subset of E-91 frozen records; paper/data/joint-mixtures.csv.
+% E-91.
 
-\section{Why learning failed}
-% Sourcebook 6.8.2-6.8.4 and 8.9 (E-22, E-36, E-46, E-49, E-82).
-\pending{the negative result with its numbers, sourcebook 8.9}
+A certified optimum gives an absolute reference. The largest mean gap in Table~\ref{tab:opt} occurs on the e-MRCM protocol. These estimates apply to the cases the exact solver certified.
+% E-85, E-86, E-91, E-96.
+\begin{table}[htbp]\centering\small\setstretch{1}
+\caption{Mean fluid-prioritized cost above the proved minimum. Each cell reports the gap and number of certified instances. The exact solver certified no instance in the multiple-target and held-out sets.}\label{tab:opt}
+\begin{tabular}{@{}lrr@{\qquad}lrr@{}}\toprule
+B1 set & Gap & Cases & Protocol & Gap & Cases\\ \midrule
+Single dilution & 6.0\% & 37 & B2a & 1.6\% & 86\\
+Single mixture & 2.5\% & 10 & B2b & 12.7\% & 65\\
+Repeated demand & 0.4\% & 14 & B3 & 7.3\% & 180\\
+Limited storage & 6.6\% & 14 & & &\\ \bottomrule
+\end{tabular}\end{table}
 
-\section{Limitations}
-% Sourcebook 8.10.
-\pending{limitations, sourcebook 8.10}
+
+\section{Why a reused intermediate matters}
+We compared search with its root completion and the four standalone
+planner variants on 322 development instances. An earlier version of
+the search beat the cheapest of these references on 211 instances.
+In 192 of those wins (91\%), it produced a composition absent from
+the reference plans and used that droplet in a later mix. Mean savings
+relative to the reference were 19.7\% on wins with such a droplet and
+4.8\% on the other wins. In 123 winning plans the intermediate supplied
+two or more later mixes. The later mixes can all contribute to the same target, so reuse can save fluid even when only one composition is requested.
+% E-78, development configuration.
+
+To isolate the value of an early mix, we selected 59 wins with a new intermediate, up to ten per set, for which the four reference runs together took under 120 CPU seconds. We completed each plan from immediately before and immediately after a candidate mix. Charging both completions for their respective prefixes includes the cost of making the intermediate.
+% E-80.
+
+On 46 of the 59 cases, a single mix accounted for at least half the overall saving. In a separate check on frozen tests, 904 of 1,012 qualifying wins retained a reused composition absent even from the published comparison plans. A composition match alone tells us nothing about how a method used the droplet.
+% E-80, E-100.
+\section{Ablations and computation time}
+\begin{figure}[htbp]\centering\includegraphics[width=.98\linewidth]{sweeps.pdf}\caption{Cost relative to the frozen configuration (default) as simulations per move, the exploration coefficient and chain depth vary, on the development subset. At depth five only 98 of 110 instances have plans by the cutoff.}\end{figure}
+% E-110, E-114, E-115, E-117, E-124.
+Removing the backward chain increased mean cost by 6.1\%; removing the reactant-cost tree increased it by 13.4\%. Removing the split tree left 77 of 110 instances without a plan. The remaining 33 had unchanged costs. Its contribution is therefore primarily feasibility. At equal time, increasing chain depth from three to four improved cost by about 1.7\% on jointly solved cases but delayed the first plan.
+Among the 1,042 problem--objective pairs where search beat every available baseline, running all four planner variants took a median of 32.1 seconds on the multitarget set and 33.6 on the held-out set. Search found its final improvement at median times of 366.9 and 312.6 seconds on those same subsets.
+% E-101.
+
+% E-112: fixed-cutoff scoring.
+
+\section{What we tried with learning, and why it failed}\label{sec:learning}
+We began by asking a reinforcement-learning agent to plan a whole preparation. Successful trials were too rare for the agent to learn reliably, so we built a planner to demonstrate useful moves. That planner produced good plans on its own. We then put a search over it and tested whether the network could help choose or evaluate the search's moves.
+% E-9--E-11, E-15--E-22, E-33--E-36.
+
+\begin{table}[htbp]\centering\small\setstretch{1}
+\caption{How the network's role changed. Each comparison tests a different reason to use learning during preparation.}\label{tab:rl}
+\begin{tabularx}{\linewidth}{@{}p{3.0cm}>{\raggedright\arraybackslash}X@{}}\toprule
+Role & Rationale and experimental finding\\ \midrule
+Learn by trial & The simulator could reward a successful sequence, but random play solved only 2 of 1,200 dilutions. Choosing 6--12 useful moves in succession from 200--800 legal choices per step made successes rare.\\
+Imitate, then improve & Planner demonstrations supplied successful moves. Imitation needed hand-built hints about the remaining mixes. With imitation followed by proximal policy optimization (PPO), single-mixture success peaked at 97.5\%, fell to 72.5\% and ended at 85\%.\\
+Guide search & A learned prior could direct trials toward promising moves. With planner completions, learned and uniform priors beat the reference planner on 85 and 83 of 99 cases. On 13 difficult cases their mean cost ratios at equal time were 0.754 and 0.755. The planner completions, not the network, produced the gain.\\
+Judge unfinished plans & A fast cost estimate could allow more trials. Replacing planner completions with a value estimate left 47 of 99 problems unfinished. An estimate could score a state without providing a feasible ending.\\
+Learn from search & We trained on moves chosen by search, then used the updated network to guide subsequent searches. Only one of four expert-iteration rounds passed its criterion. Training on the search's own outcomes produced no sustained gain over eight rounds.\\
+Rank alternative moves & Only the order of competing moves matters for selection. Median value error was 142 units against a 16-unit gap between the best two moves. Predicting gains picked the best move in 74\% of groups versus 75\% for the planner; direct ranking reached 52\% against a 55\% pass criterion.\\
+Scale the training set & Raising the number of planner-labeled positions from 3,000 to 100,000 reduced median error from 194 to 139 units (28\%). The typical decision gap in that test was only seven units.\\
+Prune the search & Keeping highly ranked moves would free time for deeper trials. Keeping the top tenth would have discarded 99 of the 147 moves the search eventually chose.\\ \bottomrule
+\end{tabularx}\end{table}
+% Rows respectively: E-9--E-11; E-15, E-16, E-20--E-22; E-33, E-36, E-51;
+% E-35, E-36; E-34, E-35, E-40, E-43, E-45; E-46, E-48, E-50; E-49; E-82.
+
+\input{figs/learning}
+Exact hints made simple dilutions learnable, but success on mixtures varied as the imitation signal faded. The harder search decisions turned on small differences between two plausible moves: in separate tests the value error was roughly nine to twenty times that difference. The final method therefore gives every legal move the same prior and uses the cost of a completed plan to judge it.
+% E-20, E-22, E-46, E-49, E-51, E-82; D-79.

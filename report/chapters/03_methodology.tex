@@ -1,27 +1,109 @@
-% Chapter 3, about 4-5 pages. Source: sourcebook 6, notes/method_explained.md, SPEC.md.
-\chapter{Objectives and Methodology}
+\chapter{Objectives and Methodology}\label{sec:method}
+\begin{enumerate}\setlength{\itemsep}{0pt}
+\item Model the specified fluids, targets and chip limits in one preparation problem.
+\item Construct feasible recipes that reuse material across deliveries.
+\item Search for early mixes that lower the cost of the entire plan.
+\item Test whether learned guidance helps select those mixes.
+\item Compare validated plans with published methods on their own objectives.
+\end{enumerate}
 
-\section{Exact problem formulation}
-% Sourcebook 6.1.
-\pending{droplets, targets, k:l mixing, exact arithmetic, sourcebook 6.1}
+\section{What the planner must deliver}
+The input is a list of requested mixtures. For each one, the user specifies the fraction of each fluid, the volume of one delivery, how many deliveries are needed, and how far each fraction may deviate from its target. For example, a request for three two-unit droplets requires three separate deliveries. One six-unit batch can supply all three if the chip permits partial withdrawals. Until the last delivery, the remainder occupies a storage slot.
 
-\section{State, actions, constraints and cost}
-% Sourcebook 6.2-6.4. Cost J = 64 S + 8 R + 1 B + mixes + waste.
-\pending{state, Mix/Output/Discard, cost function, exact engine, sourcebook 6.2--6.4}
+The planner can mix two sources, dispense a requested volume or discard a stored droplet. For a mix, it chooses whole numbers of volume units $k$ and $\ell$ from two reservoirs or stored droplets. The volumes add, and the larger input contributes more to the final concentration. With input compositions $x_a$ and $x_b$, the mix gives
+\begin{equation}
+  x'=\frac{kx_a+\ell x_b}{k+\ell},\qquad v'=k+\ell .
+  \label{eq:mix}
+\end{equation}
+Each source must have enough fluid, and the combined volume $k+\ell$ must lie within the chip's mix limits, at most $M$ units. A maximum of $M=2$ permits only one unit from each source. A larger maximum can allow unequal inputs. After every operation, the planner checks how many droplets remain in storage. A plan succeeds when it meets every delivery request while respecting these limits throughout.
 
-\section{Recipe constructions}
-% Sourcebook 6.5. Fig. recipes.pdf (242 / 160 / 91).
-\pending{five recipe types and the 242/160/91 example, sourcebook 6.5}
+\section{Objective and validation}
+A plan pays for fluid drawn from the reservoirs, every mix it performs, and all fluid discarded or left at the end. Following the geometric pricing used in e-MRCM, our default assigns relative prices of 64, 8 and 1 to sample, reagent and buffer, with unit charges for mixing and waste; a lab can supply its own prices~\cite{liang2020multitarget}. In steps-first or waste-first comparisons, a weight of 65,536 makes one fewer mix or waste unit take priority on the tested instances, with the remaining costs breaking ties.
+For $F$ fluids, let $u_f$ be the volume drawn at price $p_f$, $m$ the mix count and $w$ the waste volume. The total is
+\begin{equation}
+  J=\sum_{f=1}^F p_f u_f + p_m m + p_w w .
+  \label{eq:cost}
+\end{equation}
+% D-12, D-57; configs/costs/{geometric,steps_first,waste_first}.yaml.
 
-\section{Sharing-aware planner}
-% Sourcebook 6.6 (E-17).
-\pending{sharing planner, sourcebook 6.6}
+A solution includes the action sequence and its directed acyclic mixing
+graph. Nodes denote inputs, mixes, deliveries and waste. An edge specifies
+the volume transferred from a source to a consumer. Multiple outgoing
+edges can account for reuse of the same intermediate. We replay each
+reported plan to check volume conservation, target composition and demand,
+storage after every action, and the instance's action limit.
 
-\section{Tree search with planner completions}
-% Sourcebook 6.7. Starts from the plain sharing pass's plan (D-79); anytime answer.
-\pending{search, PUCT settings, anytime answer, sourcebook 6.7}
+\section{Deriving a preparation recipe from the target}
+The planner starts with what is already on the chip. If a stored droplet has the requested composition and enough volume, it can supply the delivery directly. Next, the planner asks whether one legal mix of two available sources can produce the target.
 
-\section{Learning-based approaches we investigated}
-% Sourcebook 6.8.1-6.8.2: setup and the sequence of attempts (the full RL section, D-105).
-% Results of why it failed go in Chapter 5 (5.7).
-\pending{RL, imitation, expert iteration: setup and sequence, sourcebook 6.8}
+For a longer recipe, the planner works backward from the last mix. To make two units of quarter-strength sample, for example, one input could be a unit of buffer. The other must then be one unit of half-strength sample. If that droplet is missing, the planner asks how to make it. This \emph{backward chain} examines up to three mixes, using the chosen partner and volumes to work out which composition is still needed.
+
+Two tree constructions cover cases where both inputs need preparation. The \emph{split tree} divides the target into smaller mixtures until each part can be drawn from a reservoir or a stored droplet. The \emph{reactant-cost tree} (MRCM in Figure~\ref{fig:recipes}) considers joining two submixtures in proportions that economize on the expensive fluid~\cite{liang2019mrcm}.
+
+The planner tries the applicable recipes on copies of the current state. Where demand permits, it considers preparing several deliveries together. Stored fluid has already been paid for, so each trial is charged only for the withdrawals, mixes and waste it adds. The planner chooses the lowest additional cost per delivery and carries the remaining droplets forward.
+% D-61, E-109, E-113, E-118, E-119.
+
+\begin{figure}[htbp]
+\centering\includegraphics[width=.95\textwidth]{recipes.pdf}
+\caption{Three recipes for two units of the same mixture. Each box gives
+one mix and the units taken from each input. S, R and B denote sample,
+reagent and buffer. Other letters identify intermediate droplets within
+each panel. T is the final mix, from which two units are delivered.
+An arrow carries the amount specified in the receiving box. Costs include
+all unused volume when this is the only delivery.}
+\label{fig:recipes}
+\end{figure}
+
+Figure~\ref{fig:recipes} illustrates the trade using a target
+$(3,5,8)/16$ and $M=8$. The split tree makes eight units of a
+$(3,5,0)/8$ intermediate, consumes one with buffer, and leaves seven.
+The chain reaches that intermediate composition in a smaller volume.
+The MRCM tree draws just one unit of sample. Its last mix takes three
+units from one branch and one from the other. Despite requiring four
+mixes, it has the lowest cost under~\eqref{eq:cost}. With more deliveries
+pending, the residual volumes remain available, and the preferred recipe
+can change.
+% Worked construction: notes/method_explained.md B.2; cost weights D-12.
+
+The planner processes targets in up to four orders: input order,
+decreasing and increasing cost of the target mixture per unit, and
+nearest-neighbor traversal in composition space starting from the
+most expensive target. Duplicate orders run once. A droplet remains
+available until consumed or discarded. When a new mix requires a slot,
+the planner gives eviction priority to an idle droplet farthest from the
+remaining targets, then to the smaller droplet. Each order yields a
+candidate whole plan, and the cheapest feasible completion is retained.
+As reference points we also run three slower variants of this planner: one that finishes the
+plan after each of the three cheapest recipes before choosing (lookahead), one that tries 32
+extra target orders, and one that adds MRCM trees with lookahead. Chapter~\ref{ch:results}
+uses the cheapest of the four as the planner reference.
+% E-109, E-111; notes/method_explained.md B.3.
+
+\section{Searching over individual chip operations}
+The planner chooses among recipes for the next delivery. That choice can overlook a different mix whose value appears only several deliveries later. Tree search can try that mix first, ask the planner to finish from the resulting droplets, and measure the cost of the whole plan. Like a game-playing search examining a line of moves, it judges an early choice by its consequences~\cite{silver2017zero}. Here the planner supplies a concrete ending with a checkable cost.
+
+The best feasible complete plan found so far is the \emph{incumbent}. The planner's own plan is the first incumbent, so the answer is never worse than that plan. Each trial follows moves that have led to inexpensive plans while also giving rarely tried moves a chance. It expands one legal move, lets the planner finish, and passes the resulting score back along the visited path. A cheaper feasible plan becomes the incumbent even if the search later follows another branch. After a group of trials the search commits to the most visited move and repeats. If reactant-cost completions become expensive, it spends more trials on simpler completions.
+
+A \emph{prior} assigns a preference before a move has been tried. Our uniform prior gives each of the $b$ legal moves the same weight. In the selection rule below, $Q(s,a)$ is the average score from past trials of move $a$ at state $s$ (a cheaper finished plan scores higher), and $N(s,a)$ counts those trials. The second term favors less visited moves. The experiments use exploration weight $c=1.5$ and up to 256 trials per committed move.
+\begin{equation}
+ Q(s,a)+\frac{c}{b}\frac{\sqrt{1+\sum_{a'}N(s,a')}}{1+N(s,a)} .
+ \label{eq:puct}
+\end{equation}
+% D-75, D-79, D-83, E-116.
+\begin{algorithm}[htbp]\small\setstretch{1}
+\caption{Tree search with planner completions}
+\begin{algorithmic}[1]
+\State Save the cheapest feasible initial planner completion, if available.
+\While{deliveries remain and CPU time is available}
+  \For{each trial in the current group, while time remains}
+    \State Select moves by \eqref{eq:puct} and expand a legal move at the leaf if available.
+    \State Ask the planner to finish and score the whole plan, including the prefix.
+    \State Save a cheaper feasible plan and update the scores along the path.
+  \EndFor
+  \State If time remains, commit the most visited move and keep its subtree.
+\EndWhile
+\State Return the cheapest feasible plan found on any branch, if available.
+\end{algorithmic}\end{algorithm}
+
+\section{Learning experiments}
+We also trained a network to select moves and estimate the cost of unfinished plans. Section~\ref{sec:learning} traces how its role changed and tests whether its predictions helped at equal CPU time.

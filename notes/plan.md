@@ -275,8 +275,10 @@ Written from `notes/paper_log.md`.
   `notes/end_sem_report_sourcebook.md` (audited 2026-12-07). No routing beyond one future-work
   line; hardware = the A5000 workstation only. Codex drafts, Claude reviews (final say).
   *Sourcebook revised 2026-12-07.* *`report/` set up 2026-12-07 (D-108): LaTeX report class,
-  Tectonic build, chapter stubs, README rules, REVIEW.md.* Next: front-page details from the
-  user; Codex drafts chapter by chapter; Claude reviews each.
+  Tectonic build, chapter stubs, README rules, REVIEW.md.* *Codex's full draft audited 2026-12-07 (`report/REVIEW.md`): all numbers trace to the log;
+  framing fixes for D-105 / D-107.* *2026-12-08: user's revisions and suggestions 1–31 built
+  or closed, each reviewed in `report/REVIEW.md`; opening example compared with published
+  methods (E-126); 20 pages, abstract 250 words.* Next: the user's voice edits; then slides.
 
 ### Phase 8. Execution: scheduling, routing, washing (D-84, 2026-11-12)
 

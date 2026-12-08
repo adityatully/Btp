@@ -1,14 +1,24 @@
-% Chapter 1, about 2 pages. Source: sourcebook 4.
-\chapter{Introduction}
-
+\chapter{Introduction}\label{sec:intro}
 \section{Motivation}
-% Sourcebook 4.1. Opening example val_emrcm-0007 (E-78): Fig. paired-plans.pdf, 734 -> 147.
-\pending{motivation and the 734 $\rightarrow$ 147 opening example, sourcebook 4.1}
+An assay may need several concentrations of a scarce sample and several droplets of each. A micro-electrode-dot-array (MEDA) biochip can use part of a droplet in one mix and retain the rest for another~\cite{liang2020multitarget}.
 
-\section{Project objective}
-% Sourcebook 4.3 (objectives) and 4.2 (how the method evolved: the evidence led from RL to search).
-\pending{objectives and project evolution, sourcebook 4.2--4.3}
+Mix one unit of sample with one of buffer. Deliver one unit at half strength, then mix the remaining unit with one of buffer to supply a quarter-strength delivery. Reuse saves a fresh sample draw, but the remainder occupies a storage slot.
+% Illustrative mass balance: (1+0)/2=1/2; (1/2+0)/2=1/4, with two units in the second mix.
 
-\section{Contributions and scope}
-% Sourcebook 4.4. Scope: sample preparation only; routing is one future-work line (D-106).
-\pending{contributions, sourcebook 4.4}
+\begin{figure}[htbp]\centering
+\includegraphics[width=.45\linewidth]{chip.pdf}
+\caption{Groups of microelectrodes accommodate droplets of different sizes.}
+\end{figure}
+
+Published methods share mixtures across targets or handle repeated deliveries under equal-volume mixing~\cite{liang2020multitarget,poddar2021demand}. None of the MEDA methods reviewed in Table~\ref{tab:coverage} jointly handles multiple multireagent targets, repeated demand and limited storage. These decisions interact because a droplet used for one delivery may also be needed for the next. Each published method also fixes some choices in advance (two fluids, equal-volume mixing or one delivery per target); we wanted one method that takes them all as inputs.
+
+\section{Project objective and contributions}
+Our objective is one executable preparation plan for a given assay and chip.
+\begin{enumerate}\setlength{\itemsep}{0pt}
+\item One general method takes the fluids, target compositions, delivery volumes and counts, chip limits and cost weights as inputs.
+\item Tree search tries mixtures before any recipe requests them. Our planner completes the remaining deliveries to measure the saving.
+\item Reinforcement learning, imitation and training on search results showed when a policy could prepare simple targets and why it gave no consistent advantage in search.
+\item We reimplemented 16 published methods in one exact simulator. Comparisons on their designated objectives supported lower cost for our method in 12 cases.
+\end{enumerate}
+% D-105--D-107; E-36, E-80, E-91, E-100.
+Chapter 2 reviews prior methods, Chapters 3--4 describe the method and simulator, Chapter 5 reports results and Chapter 6 concludes.

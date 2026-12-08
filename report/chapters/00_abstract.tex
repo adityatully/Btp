@@ -1,6 +1,9 @@
-% Abstract: 180-250 words. Source: sourcebook 3.1 (nucleus), 3.2 (safe numbers), 3.3 (wording
-% to avoid). Order (D-107): published methods first, then what the search adds on top of the
-% planner, then the mechanism, then the RL negative result (D-105). No routing (D-106).
 \chapter*{Abstract}
 \addcontentsline{toc}{chapter}{Abstract}
-\pending{abstract, sourcebook 3.1--3.3}
+A micro-electrode-dot-array (MEDA) biochip moves and mixes droplets by activating groups of electrodes. Designing a bioassay for the chip involves two stages. First, sample-preparation planning produces a recipe for the required mixtures. Its directed acyclic graph (DAG) records each mix and the volumes it draws. Second, high-level synthesis maps that graph onto the chip by scheduling operations, assigning locations, routing droplets and washing. The recipe is fixed before reagents are loaded, so time spent finding a cheaper preparation adds no waiting time for droplets already on the chip.
+
+We present a general method for preparing several target mixtures with specified compositions, volumes and delivery counts. Given the available fluids, their costs and the chip's mixing and storage limits, a tree search tries an early mix and evaluates it by completing all outstanding deliveries. Its main advantage is that it can make a useful intermediate droplet before any recipe asks for it. In 904 of the 1,012 test runs where search lowered the cost by making such a new droplet, at least one of those droplets appears in no published method's plan. On 46 of 59 selected development cases, a single such mix accounted for at least half of the saving.
+% E-78, E-80 (separate development intervention), E-100 (test composition check).
+
+The method produced valid plans for all 4,075 problems across four benchmarks. On the main benchmark, comparisons under each published method's designated objective supported lower cost for 12 of 16 methods (three mixed, one with too few cases). Learned guidance gave no consistent advantage at equal computing time.
+% E-85, E-86, E-91, E-96, E-36, E-51, E-82.
