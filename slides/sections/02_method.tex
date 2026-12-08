@@ -3,32 +3,33 @@
 \begin{frame}[t]
 % Report chapters 1--3.
 \heading{Method · Planner}{The planner tries the simplest recipe first}
-\begin{center}\begin{tikzpicture}
-\path[use as bounding box] (-1.5,-.85) rectangle (14.3,1.8);\chipedge{11.3}
-\fluidnode{d}{quarter}{13}{.48}{1 unit}{Quarter strength}{1.05cm}
-\only<1>{\fluidnode{q}{quarter}{5.8}{.48}{1 unit}{Stored quarter strength}{1.05cm}
- \draw[keyarrow,shorten >=3pt](q)--node[above]{deliver}(d);}
-\only<2>{\fluidnode{h}{half}{1}{.48}{1 unit}{Half strength}{1.05cm}
- \fluidnode{b}{buffer}{3}{.48}{1 unit}{Buffer}{1.05cm}
- \node at (2,.48){+};\fluidnode{q}{quarter}{7.5}{.48}{2 units}{Quarter strength}{1.45cm}
- \draw[patharrow,shorten >=3pt](b)--node[above]{mix}(q);\draw[keyarrow,shorten >=3pt](q)--node[above]{deliver part}(d);}
-\only<3>{\fluidnode{s}{sample}{-.55}{.48}{1 unit}{Sample}{1.05cm}
- \fluidnode{b}{buffer}{1.25}{.48}{1 unit}{Buffer}{1.05cm}\node at (.35,.48){+};
- \fluidnode{h}{half}{4.1}{.48}{2 units}{Half strength}{1.45cm}
- \fluidnode{b2}{buffer}{6.45}{.48}{1 unit}{Buffer}{1.05cm}
- \fluidnode{q}{quarter}{9.1}{.48}{2 units}{Quarter strength}{1.45cm}
- \draw[patharrow,shorten >=3pt](b)--(h);\draw[patharrow,shorten >=3pt](h.north) to[out=30,in=150] node[below,font=\small]{take 1 unit} (q.north);
- \draw[patharrow,shorten >=3pt](b2)--(q);\draw[keyarrow,shorten >=3pt](q)--(d);}
-\end{tikzpicture}\end{center}
-\begin{columns}[T,onlytextwidth]\column{0.485\linewidth}\Panel{teal}{?}{The delivery goal}{We need quarter-strength sample. The useful recipe depends on the volumes and concentrations already available.}
-\column{0.485\linewidth}\only<1>{\Panel{coral}{1}{Direct delivery}{A stored droplet matches the target and contains enough volume. Take the requested portion and deliver it.}}\only<2>{\Panel{coral}{2}{Use one mix}{Half-strength sample is available. Mix it with an equal portion of buffer to reach quarter strength.}}\only<3>{\Panel{coral}{3}{Work backward}{If half strength is missing, use the last mix to identify that precursor, then find a recipe for it.}}\end{columns}\Take{Try applicable recipes on copies of the chip state and choose the lowest extra cost per delivery.}
-\note{\textbf{WHAT TO SAY}\par Reveal the alternatives in order. If quarter strength already exists, check its volume and deliver it. If only half strength exists, equal parts of that droplet and buffer give the target directly. If the half-strength source is missing, reason back from the last mix to find what must be prepared first. The planner tests applicable candidates and credits fluid already drawn when pricing them. A longer recipe can still win if it uses cheaper inputs.\par\medskip\textbf{IF ASKED}\par Does the first feasible candidate always win? No. The planner compares incremental cost per delivery.}
+\begin{columns}[c,onlytextwidth]\column{.625\linewidth}\centering
+\begin{tikzpicture}
+\path[use as bounding box](-1,-2.1) rectangle (9,2.8);
+\draw[grey,dashed](6.7,-1.8)--(6.7,2.3);\node[font=\small] at (8,2){Off chip};
+\fluidnode{out}{quarter}{8}{0}{1 unit}{Deliver}{1.35cm}
+
+\fluidnode{b}{buffer}{2.7}{-1.35}{1 unit}{Buffer}{1.25cm}
+\fluidnode{q}{quarter}{5.35}{0}{2 units}{Quarter}{1.55cm}
+\draw[patharrow](b)--(q);\draw[patharrow](q)--(out);
+
+\fluidnode{s}{sample}{-.1}{1.9}{1 unit}{Sample}{1.25cm}
+\fluidnode{b0}{buffer}{-.1}{-.55}{1 unit}{Buffer}{1.25cm}
+\fluidnode{h}{half}{2.7}{1.3}{2 units}{Half}{1.55cm}
+\draw[patharrow](s)--(h);\draw[patharrow](b0)--(h);\draw[patharrow](h)--node[above right,font=\small]{1 unit}(q);
+\end{tikzpicture}
+\column{.35\linewidth}
+\StepItem{1}{Deliver directly}{A stored droplet already matches the target. Withdraw the requested volume.}
+\StepItem{2}{Use one mix}{Combine equal parts of half-strength sample and buffer.}
+\StepItem{3}{Work backward}{Make the missing half-strength droplet first. Use one unit in the final mix.}\end{columns}
+\Take{Try each recipe on a copy of the chip and compare the extra cost per delivery.}
+\note{\textbf{WHAT TO SAY}\par Read the alternatives from top to bottom. If quarter strength already exists, check its volume and deliver it. If only half strength exists, equal parts of that droplet and buffer give the target directly. If the half-strength source is missing, reason back from the last mix to find what must be prepared first. The planner tests applicable candidates and credits fluid already drawn when pricing them. A longer recipe can still win if it uses cheaper inputs.\par\medskip\textbf{IF ASKED}\par Does the first feasible candidate always win? No. The planner compares incremental cost per delivery.}
 \end{frame}
 
 \begin{frame}[t]
 % Report Fig. 3.1; worked construction in notes/method_explained.md.
 \heading{Method · Planner}{Two kinds of tree can prepare missing ingredients}
-\begin{columns}[c,onlytextwidth]\column{.60\linewidth}\centering\begin{tikzpicture}[x=1cm,y=1cm,
+\begin{center}\begin{tikzpicture}[x=1.65cm,y=.97cm,
  mix/.style={draw=teal,fill=tealtint,rounded corners=2pt,minimum width=1.12cm,inner sep=3pt,font=\small\bfseries}]
 \foreach \x/\t in {0/Split tree,2.85/Chain,6.1/Reactant-cost tree}{\node[font=\bfseries] at (\x,3.35){\t};}
 \node[mix](sa) at (0,2.55){3S + 5R};\node[mix](st) at (0,.45){A + B};
@@ -38,10 +39,13 @@
 \node[mix](ma) at (5.2,2.55){S + R};\node[mix](mc) at (5.2,1.5){2A + 2B};
 \node[mix](md) at (7.05,1.5){R + B};\node[mix](mt) at (6.1,.45){3C + D};
 \draw[patharrow](ma)--node[right,font=\small]{A}(mc);\draw[patharrow](mc)--node[left,font=\small]{C}(mt);\draw[patharrow](md)--node[right,font=\small]{D}(mt);
-\node[align=center,font=\small,text=coral] at (0,-.20){Draws the most sample};
+\node[align=center,font=\small,text=grey] at (0,-.20){Draws the most sample};
 \node[align=center,font=\small,text=teal] at (6.1,-.20){Draws the least sample};
 \node[font=\small] at (3.3,-.78){S: sample\quad R: reagent\quad B: buffer};
-\end{tikzpicture}\par{\color{grey}\small Each box is one mix; each arrow carries fluid into the next mix. Same target, three recipes.}\column{.38\linewidth}\Panel{teal}{A}{Split the target}{Break it into smaller mixtures until each part comes from a reservoir or a stored droplet.}\Panel{teal}{B}{Protect expensive fluid}{The reactant-cost tree joins two prepared branches so that less costly sample is drawn.}\end{columns}\Take{The cheapest recipe depends on the droplets already available.}
+\end{tikzpicture}\end{center}
+{\small\color{grey}Each box is one mix. The arrows trace fluid through three recipes for the same target.}
+\begin{columns}[T,onlytextwidth]\column{.48\linewidth}\Panel{grey}{}{Split tree}{Split until each input is available.}
+\column{.48\linewidth}\Panel{teal}{}{Reactant-cost tree}{Join branches to save sample.}\end{columns}
 \note{\textbf{WHAT TO SAY}\par Read the three panels as alternative recipes for the same delivery. The left tree breaks the target down into smaller parts. The middle chain is the approach from the previous slide. The right tree constructs both branches and chooses the amounts to combine with the cost of the input fluid in mind. A recipe using more mixes can still win if it saves expensive sample. Leftovers can change the preferred recipe when further deliveries remain.\par\medskip\textbf{IF ASKED}\par Does a split tree guarantee feasibility on arbitrary chips? Its operations and storage needs must pass the same legality checks as every other candidate.}
 \end{frame}
 
@@ -66,14 +70,14 @@ The planner prices only the recipes for the next delivery, so it never proposes 
 \begin{frame}[t]
 \heading{Method · Search}{How would you judge a move before playing it?}
 \centering\begin{tabularx}{.94\linewidth}{@{}p{4.25cm}X@{}}\toprule
-\textbf{In a game} & \textbf{In our search}\\\midrule
+\tikz[baseline=-2pt,x=2pt,y=2pt]{\foreach \x in {0,...,3}\foreach \y in {0,...,3}{\pgfmathtruncatemacro{\shade}{mod(\x+\y,2)*65+10}\fill[navy!\shade](\x,\y) rectangle ++(1,1);}}\quad\textbf{In a game} & \textbf{In our search}\\\midrule
 Position & Droplets on the chip and deliveries still owed.\\
 Move & Make a mix, deliver a portion or discard a droplet.\\
 Play out the position & Ask the planner to finish every remaining delivery.\\
 Win or loss & Compare the total cost of the finished plans.\\
 \rowcolor{tealtint}Where the analogy differs & We replay the actual plan and calculate its cost exactly.\\\bottomrule
 \end{tabularx}
-\Take{A completed, checked recipe gives search a score without a network.}
+\par\medskip{\small\color{grey}The planner supplies a feasible ending. Replay gives search its exact cost.}
 \note{\textbf{WHAT TO SAY}\par Imagine choosing between two opening moves. Give each the same opportunity to play out. Here the planner supplies a concrete ending, including the fluid consumed by the first move. The simulator can score that ending directly.\par\medskip\textbf{IF ASKED}\par Does an exact score guarantee the cheapest possible ending? It gives the cost of this particular feasible continuation. Another continuation can be cheaper.}
 \end{frame}
 
@@ -90,19 +94,19 @@ Win or loss & Compare the total cost of the finished plans.\\
 \foreach \y/\id in {.9/a,0/b,-.9/c}{\node[state](\id) at (2,\y){};\draw[grey](r)--(\id);}
 \node[chosen](b) at (2,0){};\draw[patharrow](r)--(b);
 \node[state](side) at (4,-.75){};\draw[grey](b)--(side);
-\visible<2->{\node[leaf,label={[font=\small]above left:trial move}](t) at (4,.55){};\draw[keyarrow](b)--(t);}
-\visible<3->{\node[state](u) at (5.9,.55){};\node[state](v) at (7.15,.55){};
+\node[leaf,label={[font=\small]above:trial move}](t) at (4,.55){};\draw[keyarrow](b)--(t);
+\node[state](u) at (5.9,.55){};\node[state](v) at (7.15,.55){};
 \node[active](z) at (9.1,.55){Finished\\plan};\draw[patharrow,dashed](t)--(u);\draw[patharrow,dashed](u)--(v);\draw[patharrow,dashed](v)--(z);
-\node[above,font=\small] at (6.75,.68){planner finishes};}
-\visible<4->{\draw[keyarrow,rounded corners] (z.south west)--(7.15,.28)--(4,.28)--(2,-.25)--(0,-.25)--(r.south);
-\node[below,font=\small,text=coral] at (6.4,.2){cost passed back};}
+\node[above,font=\small] at (6.65,.85){planner finishes};
+\draw[keyarrow,rounded corners] (z.south west)--(7.15,.28)--(4,.28)--(2,-.25)--(0,-.25)--(r.south);
+\node[below,font=\small,text=coral] at (6.4,.2){cost passed back};
 \end{tikzpicture}}
 \column{.33\linewidth}
-\StepItem{1}{Pick a branch}{Prefer moves that led to cheap plans, but give rarely tried moves a chance.}
-\StepItem{2}{Try one legal move}{A mix, a delivery or a discard that obeys the chip limits.}
+\StepItem{1}{Pick a branch}{Balance low-cost branches with rarely tried moves.}
+\StepItem{2}{Try one legal move}{Mix, deliver or discard within chip limits.}
 \StepItem{3}{Let the planner finish}{It completes every remaining delivery from the new droplets.}
-\StepItem{4}{Score and remember}{Pass the plan's cost back up the path; keep it if it is the cheapest so far.}
+\StepItem{4}{Score and remember}{Pass the cost back up the path and keep the cheapest finished plan.}
 \end{columns}
-\Take{The best finished plan is always kept: never worse than the planner's own.}
-\note{\textbf{WHAT TO SAY}\par Begin at the current chip state. Select a promising branch while giving rarely tried moves a chance. On the next click, expand a legal operation. The third view adds a planner completion covering the rest of the assay. Finally, use the whole plan cost to update the moves on the visited path. The best complete plan survives even if the next search decision follows a different branch. Repeat while time and deliveries remain.\par\medskip\textbf{IF ASKED}\par Does committing to a branch discard a cheaper answer? The algorithm separately retains the best feasible complete plan seen so far.}
+
+\note{\textbf{WHAT TO SAY}\par Begin at the current chip state. Select a promising branch while giving rarely tried moves a chance. Extend the branch by one legal operation. Follow the dashed line as the planner completes the rest of the assay. Finally, use the whole plan cost to update the moves on the visited path. The best complete plan survives even if the next search decision follows a different branch. Repeat while time and deliveries remain.\par\medskip\textbf{IF ASKED}\par Does committing to a branch discard a cheaper answer? The algorithm separately retains the best feasible complete plan seen so far.}
 \end{frame}

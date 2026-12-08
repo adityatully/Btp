@@ -3,17 +3,17 @@
 \heading{Conclusion}{A checked mixing graph links planning to execution}
 \begin{columns}[T,onlytextwidth]
 \column{.32\linewidth}\Panel{teal}{\okmark{}}{Settled}{One general planner returns a checked mixing graph. An early mix can supply several later operations.}
-\column{.32\linewidth}\Panel{amber}{!}{Limits}{On long plans, search decides only the first few moves. Mix counts depend on the hardware. Some benchmarks reconstruct published examples.}
-\column{.32\linewidth}\Panel{coral}{$\rightarrow$}{Next}{Speed up planner completions so search can decide more moves. Use the graph to schedule and execute the assay.}
+\column{.32\linewidth}\Panel{grey}{!}{Limits}{On long plans, search decides only the first few moves. Mix counts depend on the hardware. Some benchmarks reconstruct published examples.}
+\column{.32\linewidth}\Panel{teal}{$\rightarrow$}{Next}{Speed up planner completions so search can decide more moves. Use the graph to schedule and execute the assay.}
 \end{columns}
-\strip{\node[stage](a){Sample preparation};\node[active,right=of a](b){Schedule};\node[active,right=of b](c){Place};\node[active,right=of c](d){Route};\node[active,right=of d](e){Wash};\draw[keyarrow](a)--(b);\draw[patharrow](b)--(c);\draw[patharrow](c)--(d);\draw[patharrow](d)--(e);}
+\strip{\node[stage](a){Sample preparation};\node[active,right=of a](b){Schedule};\node[active,right=of b](c){Place};\node[active,right=of c](d){Route};\node[active,right=of d](e){Wash};\draw[patharrow](a)--(b);\draw[patharrow](b)--(c);\draw[patharrow](c)--(d);\draw[patharrow](d)--(e);}
 \note{\textbf{WHAT TO SAY}\par Leave the audience with the artifact they could use: a checked graph giving the required mixes, their dependencies and transferred volumes. Searching over a planner made it possible to consider useful mixtures outside an immediate target recipe. Learning was valuable as an experiment because it showed which decisions the network could and could not make accurately. The practical next step is faster completion for deeper search, followed by downstream work on executing the graph.\par\medskip\textbf{IF ASKED}\par What is the next measurable improvement? Measure time to a first feasible plan and the cost reached under the same CPU budget.}
 \end{frame}
 
 {\setbeamercolor{background canvas}{bg=navy}
 \begin{frame}[plain]\color{white}\darkmotif
-{\color{tealtint}\bfseries QUESTIONS}\par\medskip
-{\rmfamily\bfseries\fontsize{32}{36}\selectfont Thank you. Questions?\par}
+
+{\titlefont\fontsize{32}{36}\selectfont Thank you.\par}
 \medskip A useful early mix can serve several later deliveries.
-\note{\textbf{WHAT TO SAY}\par That concludes the main presentation. The central idea is to test a possible early mix by finishing the preparation and seeing what it saves. We have backup slides on the exact rules, cost weights, comparison protocols, learning experiments and computation time. If there is a question about a result, I can show its denominator and objective alongside the relevant published comparison.\par\medskip\textbf{IF ASKED}\par Where is the complete account? The companion B.Tech. Project-I report contains the methods, sources and benchmark details.}
+\note{\textbf{WHAT TO SAY}\par Our central finding is that an early mix can save scarce fluid across later deliveries. Thank the committee.}
 \end{frame}}

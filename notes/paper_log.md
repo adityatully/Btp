@@ -1607,6 +1607,17 @@ Format: date · decision · alternatives considered · why · evidence.
   on every slide. Evidence: `slides/README.md` (design system and slide-by-slide plan).
   Then (user): the talk may run to about 15 minutes; time is not to limit the explanation, so
   the 17 slides stay and nothing is cut to save time.
+  Amended again the same day (user): numbers from the report and the progress report may be
+  used on any slide where they build intuition, not only in Results; backup Q&A slides are
+  removed and their content moves into the main slides and their notes. The user found the flow
+  thin next to the mid-sem deck. Claude proposed slide plan v3 (`slides/README.md`): 33 content
+  slides; a method-at-a-glance diagram; a growing search tree; a forest plot of the 16
+  published methods; the optimum gaps; ablations; the learning roles with their numbers.
+  Trimmed the same day (user: about 15 minutes) to 21 content slides by merging; merged-out
+  details go into the slides' notes. The user kept three merged-out points on the slides
+  (storage makes order matter; a one-line DMFB vs MEDA contrast; illegal moves are never
+  offered) and dropped the time curve. Approved by the user the same day; speaker-note content
+  per slide to be planned later.
 
 ## 4. Experiments and results
 

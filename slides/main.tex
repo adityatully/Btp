@@ -42,7 +42,7 @@
 \end{tikzpicture}\par}
 % Layout helpers (README "Design system"): comparison panel, highlighted step list, divider.
 \newcommand{\Compare}[3]{\noindent{\color{#1}\bfseries #2}\par\vspace{3pt}\noindent\begin{tikzpicture}\node[fill=card,rounded corners=4pt,inner sep=8pt,text width=\dimexpr\linewidth-16pt\relax,align=center,outer sep=0pt](b){#3};\draw[#1,line width=2pt]([xshift=4pt]b.north west)--([xshift=-4pt]b.north east);\end{tikzpicture}}
-\newcommand{\StepItem}[3]{\alt<#1>{\Badge{coral}{#1}\enspace\textbf{#2}\par\vspace{2pt}{\color{ink!88}#3}}{\Badge{rule}{\color{grey}#1}\enspace{\color{grey}#2}}\par\medskip}
+\newcommand{\StepItem}[3]{\Badge{teal}{#1}\enspace\textbf{#2}\par{\small #3}\par\smallskip}
 \newcommand{\Divider}[3]{{\setbeamercolor{background canvas}{bg=navy}\begin{frame}[plain]\color{white}\darkmotif
 \vspace*{1.5cm}{\color{teal!55!white}\titlefont\fontsize{38}{40}\selectfont #1}\par\vspace{.15cm}{\titlefont\fontsize{26}{29}\selectfont #2}\par\vspace{.25cm}{\color{white!78!navy}\large #3}\par\end{frame}}}
 \newcommand{\stepmark}[2]{\Badge{coral}{#1}\enspace\textbf{#2}}
@@ -60,9 +60,9 @@
 \setlength{\parskip}{2pt}
 {\setbeamercolor{background canvas}{bg=navy}
 \begin{frame}[plain]\color{white}\darkmotif
-\includegraphics[height=1.12cm]{nsut_logo.png}\quad {\bfseries Netaji Subhas University of Technology}\par\medskip
-{\color{tealtint}B.Tech. Project-I End-Semester Evaluation}\par\smallskip
-{\rmfamily\bfseries\fontsize{24}{27}\selectfont Search-Guided Multi-Target\\Sample Preparation on MEDA Biochips\par}
+{\titlefont\fontsize{24}{27}\selectfont Search-Guided Multi-Target\\Sample Preparation on\\MEDA Biochips\par}
+\medskip{\bfseries Netaji Subhas University of Technology}\par
+{\color{tealtint}B.Tech. Project-I End-Semester Evaluation}\par
 \medskip Aditya Tully (2023UCS1521) \quad Ayushman Singh (2023UCS1560)\\Anjali (2023UCS1593)\par
 \smallskip Supervisor: Dr. Ankur Gupta\\Department of Computer Science and Engineering
 \note{\textbf{WHAT TO SAY}\par An assay can use scarce sample at several concentrations and require more than one delivery of each. Every mix uses fluid and occupies space on the chip. Our project concerns a decision the designer can make before loading anything: which sequence of mixes should supply those deliveries? We will follow one small dilution example from the chip model through the planner and search, then show what happened on published comparisons.\par\medskip\textbf{IF ASKED}\par What is the deliverable? A mixing graph whose operations and volumes have been replayed in an exact simulator.}
@@ -72,6 +72,4 @@
 \input{sections/03_results}
 \input{sections/04_learning}
 \input{sections/05_close}
-\appendix
-\input{sections/99_backup}
 \end{document}
