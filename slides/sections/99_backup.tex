@@ -1,0 +1,59 @@
+\begin{frame}{Q\&A: what makes a preparation plan valid?}
+% D-12, D-57; report 3.1--3.2.
+\small A delivery must match the requested composition, volume and count. Check the storage limit after every action.
+\[
+x'=\frac{kx_a+\ell x_b}{k+\ell},\qquad v'=k+\ell\le M
+\]
+\[
+J=\sum_f p_f u_f+p_m m+p_w w
+\]
+Default prices: sample 64, reagent 8, buffer 1. A mix and a waste unit each cost 1. Steps-first or waste-first: charge 65,536 for the primary unit.
+\decknote{The second expression sums the cost of reservoir draws, mixes and discarded or unused volume. These weights are experiment inputs. We check that the secondary costs stay below the large primary weight in the priority comparisons.}
+\end{frame}
+\begin{frame}{Q\&A: how is the next move selected?}
+% D-79, D-83.
+\[
+ Q(s,a)+\frac{c}{b}\frac{\sqrt{1+\sum_{a'}N(s,a')}}{1+N(s,a)}
+\]
+\small $Q$: mean score. $N$: visits. $b$: legal moves. Uniform prior, $c=1.5$, up to 256 trials per committed move.
+\medskip\par Select and expand $\rightarrow$ complete outstanding deliveries $\rightarrow$ score and update visits $\rightarrow$ commit the most visited move.
+\decknote{The first term rewards successful branches. The second gives underexplored moves a chance. The procedure returns the best feasible plan found anywhere before the cutoff.}
+\end{frame}
+\begin{frame}{Q\&A: where did the benchmarks come from?}
+% E-85, E-86, E-91, E-96, E-108.
+\small\input{figs/suites}
+\decknote{The first four suites total 4,075. MTDA is a separate reconstructed rotary-mixer protocol. Counts and cost ratios describe the comparator's applicable paired cases.}
+\end{frame}
+\begin{frame}{Q\&A: published methods on the main benchmark}
+% E-91. Citations and full method names are in the report.
+\centering\begingroup\renewcommand{\cite}[1]{}\resizebox*{!}{.75\textheight}{\input{../paper/tables/specialists}}\endgroup
+\decknote{Read each row under its designated objective. A ratio below one favors our method. The comparison rule requires an upper confidence limit below one and at most ten percent losses. Fewer than ten pairs is insufficient for a verdict.}
+\end{frame}
+\begin{frame}{Q\&A: what does search add to the planner?}
+% E-91, E-124. Projection of generated stages table without W/T/L.
+\centering\small\input{figs/stage-ratios}\par\medskip
+Fluid-cost ratio to the best standalone planner variant. Joint mixtures are part of limited storage.
+\decknote{Means use jointly solved cases at each cutoff. At 900 seconds every main-benchmark problem has a plan. The interval crosses one for the small joint-mixture subset.}
+\end{frame}
+\begin{frame}{Q\&A: how far are the plans from optimal?}
+% E-85, E-86, E-91, E-96.
+\centering\small\input{figs/optimum}\par\medskip
+Mean fluid-cost gap above the certified optimum. Only certified cases enter these estimates.
+\decknote{The exact solver can prove optimality only on some problems. It certified no multiple-target or held-out B1 case. Ratios to a reference planner answer a different question.}
+\end{frame}
+\begin{frame}{Q\&A: which recipe components matter?}
+% E-110, E-114, E-115, E-117.
+\centering\includegraphics[width=.93\linewidth]{sweeps.pdf}\par
+\small Removing the split tree left 77 of 110 cases unsolved. Removing the chain raised mean cost by 6.1\%; removing the reactant-cost tree raised it by 13.4\%.
+\decknote{The split tree mainly supplies feasibility. The two other constructions improve the price of feasible plans. Deeper chains can improve cost but delay the first feasible completion.}
+\end{frame}
+\begin{frame}{Q\&A: what did imitation followed by PPO learn?}
+% E-22, E-46, E-82.
+\begin{columns}[c,onlytextwidth]\column{.62\textwidth}\includegraphics[width=\linewidth]{e22.pdf}
+\column{.34\textwidth}\small
+40 unseen cases per stage; one training seed.\par\medskip
+Value error: 142 units versus a 16-unit move gap.\par\medskip
+Top-tenth pruning would discard 99 of 147 chosen moves.
+\end{columns}
+\decknote{The dashed line marks the end of the imitation term. Single-dilution success reached 100 percent. Mixture success peaked at 97.5 percent, fell to 72.5 percent and ended at 85 percent. The value and pruning checks on the right were later, separate experiments.}
+\end{frame}

@@ -1,0 +1,27 @@
+\section{Results}
+\begin{frame}{Lower cost against 12 of 16 published methods}
+% E-91, E-85, E-86, E-96.
+\centering\includegraphics[width=.95\linewidth,height=4.45cm,keepaspectratio]{benchmark-coverage.pdf}\par
+\small Main benchmark: problems with a plan. Across all four suites: \alert{4,075 of 4,075} planned.
+\decknote{The chart answers the coverage question first. Each bar counts the main-benchmark problems on which that implementation returned a plan. Our method covered all 605. The separate cost comparison uses only jointly solved cases and each method's designated objective. Twelve comparisons supported lower cost, three were mixed, and one had too few pairs. Across all four suites our method returned a valid plan for all 4,075 problems.}
+\end{frame}
+\begin{frame}{The same method can use an equal-volume mixer}
+% E-85, E-86; NFSP comparison covers 441 pairs across precision groups.
+\begin{columns}[T,onlytextwidth]
+\column{.48\textwidth}\signal{1.000}{Mean fluid-cost ratio to NFSP at precisions 4--6. At precision 8: 1.053.}
+\column{.45\textwidth}\signal{108 of 108}{Certified published-example cases reached the minimum mix count.}
+\end{columns}
+\decknote{We restricted the mixer to equal input volumes and kept the same procedure. On the dilution sweep the general method matched NFSP's mean cost at precisions four to six, but cost about five percent more at precision eight. These are mean ratios. Separately, on 132 cases reconstructed from printed examples and tables, 108 had a certified step optimum. The method attained it on each of those 108. These results have different denominators and objectives.}
+\end{frame}
+\begin{frame}{An early mixture can account for much of the saving}
+% E-100, E-80. Distinct test and selected development groups.
+\begin{columns}[T,onlytextwidth]
+\column{.46\textwidth}\signal{904 / 1,012}{Qualifying test wins reused a composition absent from every published comparison plan examined.}
+\column{.46\textwidth}\signal{46 / 59}{Selected development cases recovered at least half the saving from one mix.}
+\end{columns}
+\medskip\centering
+\begin{tikzpicture}[scale=.8,transform shape]
+\node[tile] (m) {Early mixture};\node[tile,right=1cm of m,yshift=.45cm](a){Later mix};\node[tile,right=1cm of m,yshift=-.45cm](b){Later mix};\draw[line](m)--(a);\draw[line](m)--(b);
+\end{tikzpicture}
+\decknote{The first check asked whether the same intermediate composition appeared in other plans. We examined wins already known to contain a reused mixture absent from our planner variants. In 904 of those 1,012 cases at least one mixture was also absent from the published comparison plans. For the second check, we used a separate set of 59 selected development wins. We finished the same plan just before and just after a candidate mix, charging its full cost. A single mix unlocked at least half the eventual saving on 46 cases.}
+\end{frame}

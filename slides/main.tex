@@ -1,0 +1,51 @@
+% B.Tech. Project-I end-semester presentation (NSUT). Built from the finished report (D-109).
+% Build: `make` in this folder (Tectonic). Rules and slide outline: slides/README.md.
+% Every number carries a comment naming its paper-log ID, as in the report.
+\documentclass[aspectratio=169,11pt]{beamer}
+
+\usetheme[progressbar=none,numbering=none,sectionpage=none]{metropolis}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\definecolor{ink}{HTML}{153C49}
+\definecolor{sea}{HTML}{13756E}
+\definecolor{mist}{HTML}{E4F1EF}
+\definecolor{clay}{HTML}{9A4830}
+\setbeamercolor{frametitle}{bg=ink,fg=white}
+\setbeamercolor{alerted text}{fg=sea}
+\setbeamercolor{normal text}{fg=ink,bg=white}
+\tikzset{tile/.style={draw=sea,fill=mist,rounded corners=3pt,align=center,inner sep=7pt,font=\small},line/.style={-{Stealth[length=2mm]},thick,draw=sea}}
+\newcommand{\signal}[2]{{\Large\bfseries\color{sea}#1}\par\smallskip #2}
+\newcommand{\decknote}[1]{\note{#1}}
+
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{graphicx}
+\graphicspath{{figs/}{../report/figs/}{../paper/figs/}}
+
+\title{Search-Guided Multi-Target Sample Preparation on MEDA Biochips}
+\subtitle{B.Tech.\ Project-I End-Semester Evaluation}
+\author{Aditya Tully (2023UCS1521), Ayushman Singh (2023UCS1560), Anjali (2023UCS1593)}
+\institute{Supervisor: Dr.\ Ankur Gupta \quad Department of CSE, NSUT}
+\date{}
+
+\begin{document}
+\begin{frame}[plain]
+\includegraphics[height=1.25cm]{nsut_logo.png}\hfill{\small Netaji Subhas University of Technology}\par\bigskip
+{\LARGE\bfseries Search-Guided Multi-Target\\ Sample Preparation on MEDA Biochips\par}
+\medskip{\color{sea}\insertsubtitle}\par\bigskip
+{\small\begin{tabular}{@{}lll@{}}Aditya Tully & Ayushman Singh & Anjali\\[-2pt]
+\footnotesize 2023UCS1521 & \footnotesize 2023UCS1560 & \footnotesize 2023UCS1593\end{tabular}\par}
+\medskip{\small Supervisor: Dr.\ Ankur Gupta \quad Department of CSE}
+\note{Open briefly with the assay design question: which mixtures should we make before the chip is loaded? Introduce the team and supervisor.}
+\end{frame}
+
+\input{sections/01_context}
+\input{sections/02_method}
+\input{sections/03_results}
+\input{sections/04_learning}
+\input{sections/05_close}
+
+\appendix
+\input{sections/99_backup}
+
+\end{document}

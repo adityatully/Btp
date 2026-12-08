@@ -1,0 +1,36 @@
+\section{Problem}
+\begin{frame}{The recipe is fixed before the chip is loaded}
+\centering
+\includegraphics[width=.64\linewidth,height=2.7cm,keepaspectratio]{chip.pdf}\par\medskip
+\begin{tikzpicture}
+\node[tile] (a) {Sample preparation\\\textbf{Choose the mixes}};
+\node[tile,right=1.3cm of a] (b) {High-level synthesis\\\textbf{Schedule and place operations}};
+\draw[line] (a)--node[above,font=\scriptsize]{recipe}(b);
+\end{tikzpicture}
+\decknote{A MEDA chip moves droplets by activating groups of microelectrodes. The drawing shows that a droplet can occupy several electrodes. Before loading the chip, we choose which volumes to combine and record the dependencies between mixes as a graph. Downstream synthesis uses that graph to schedule and place operations, route droplets and arrange washing. Planning time is spent before any droplet is waiting on the chip.}
+\end{frame}
+\begin{frame}{A leftover can supply the next dilution}
+\centering
+\begin{tikzpicture}
+\node[tile] (a) {Sample and buffer};
+\node[tile,right=.8cm of a] (b) {Half-strength\\droplet};
+\node[tile,right=.95cm of b,yshift=.8cm] (c) {Deliver half strength};
+\node[tile,right=.95cm of b,yshift=-.8cm] (d) {Mix with buffer};
+\node[tile,right=.7cm of d] (e) {Deliver\\quarter strength};
+\draw[line](a)--(b);\draw[line](b)--(c);\draw[line](b)--(d);\draw[line](d)--(e);
+\end{tikzpicture}\par\bigskip
+The saved portion avoids another sample draw and occupies a storage slot.
+\decknote{Imagine the assay asks for half-strength and quarter-strength sample. Mix equal amounts of sample and buffer. Deliver part of the half-strength droplet. Take its remainder and dilute it with an equal amount of buffer to make the quarter-strength delivery. We have used the sample draw twice. Until the remainder is used, it occupies a position another droplet might need. This trade-off links the recipes.}
+\end{frame}
+\begin{frame}{The assay and chip determine the recipe}
+\centering
+\begin{tikzpicture}
+\node[tile] (a) {Target mixtures\\Volumes and copies};
+\node[tile,below=.35cm of a] (b) {Fluid prices\\Mix and storage limits};
+\node[tile,right=1.25cm of a,yshift=-.65cm] (c) {Planner and search};
+\node[tile,right=1cm of c] (d) {Validated\\mixing graph};
+\draw[line](a)--(c);\draw[line](b)--(c);\draw[line](c)--(d);
+\end{tikzpicture}\par\bigskip
+Existing MEDA methods cover parts of this combination.
+\decknote{Some published methods share mixtures across targets. Others handle repeated deliveries on equal-volume mixers. None of the MEDA formulations we reviewed combines several multireagent targets, specified volumes and delivery counts, and a storage bound after every action. Our contribution is a general planning procedure with those quantities as inputs. It searches for reusable mixtures and checks every resulting graph in the same simulator used for the published comparisons.}
+\end{frame}

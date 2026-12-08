@@ -1,0 +1,54 @@
+\section{Method}
+\begin{frame}{Build the recipe from the droplets available}
+\begin{columns}[c,onlytextwidth]
+\column{.45\textwidth}
+\begin{itemize}
+\item<1-> Deliver a stored droplet
+\item<2-> Mix available sources
+\item<3-> Work backward
+\item<4-> Build a split tree
+\item<5-> Try a reactant-cost tree
+\end{itemize}
+\column{.50\textwidth}
+\centering\begin{tikzpicture}[x=1cm,y=1cm,every node/.style={font=\scriptsize},dot/.style={circle,fill=sea,inner sep=2.8pt},src/.style={circle,draw=sea,fill=mist,inner sep=2.8pt}]
+\path[use as bounding box] (-.45,-1.2) rectangle (5.5,1.25);
+\node[dot,label=below:Delivery] (z) at (4.8,0){};
+\only<1>{\node[src,label=above:Stored droplet](a) at (1.6,0){};\draw[line](a)--(z);}
+\only<2->{\node[dot,label=above:Mix](m) at (3.55,0){};\draw[line](m)--(z);
+\node[src](a) at (2.35,.65){};\node[src](b) at (2.35,-.65){};\draw[line](a)--(m);\draw[line](b)--(m);}
+\only<3->{\node[src](c) at (1.1,1){};\node[src](d) at (1.1,.27){};\draw[line](c)--(a);\draw[line](d)--(a);}
+\only<4->{\node[src](e) at (1.1,-.27){};\node[src](f) at (1.1,-1){};\draw[line](e)--(b);\draw[line](f)--(b);}
+\only<5>{\node[font=\scriptsize,text=clay,anchor=east,align=right] at (.95,1){Costly\\sample};\fill[clay](c) circle(2.8pt);}
+\end{tikzpicture}\par
+\only<1>{Dispense the matching mixture.}\only<2>{Choose compatible input volumes.}\only<3>{Find the missing precursor.}\only<4>{Build both branches.}\only<5>{Price each reservoir draw.}
+
+\end{columns}
+\decknote{Reveal each candidate in turn. Start with the stock on the chip. If a stored droplet matches, use it. Otherwise try one legal mix. To work backward, imagine the last mix for quarter strength: buffer would need a half-strength partner. If that partner is missing, look for its inputs. Trees let us prepare both inputs, and the reactant-cost tree considers the price of those branches. The planner prices applicable recipes per delivery. Fluid already drawn is paid for.}
+\end{frame}
+\begin{frame}{Why try a mix before a recipe asks for it?}
+\centering
+\begin{tikzpicture}
+\node[tile] (a) {Try an early mix};
+\node[tile,right=.85cm of a] (b) {Finish the deliveries};
+\node[tile,right=.85cm of b] (c) {Price the whole plan};
+\draw[line](a)--(b);\draw[line](b)--(c);
+\end{tikzpicture}\par\bigskip
+Like a chess engine, judge a move by what follows.
+\decknote{The planner can choose the cheapest recipe for the current delivery, yet miss a useful mixture that none of its recipes requests. Think of a chess engine examining a line before committing to a move. Our search tries an early mix and asks the planner to finish from the resulting droplets. This gives a feasible ending whose full cost we can measure. The mix pays for itself only if later savings outweigh the extra work.}
+\end{frame}
+\begin{frame}{How a trial changes the next search decision}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+\path[use as bounding box] (-1,-1.35) rectangle (11,1.4);
+\node[tile] (r) at (0,0) {Current\\droplets};
+\node[tile] (a) at (3,1) {Try a mix};
+\node[tile] (b) at (3,-1) {Other move};
+\draw[line](r)--(a);\draw[line](r)--(b);
+\visible<2->{\node[tile] (c) at (6.3,1) {Planner finishes};\draw[line](a)--(c);}
+\visible<3->{\node[tile] (d) at (9.4,1) {Score plan};\draw[line](c)--(d);\draw[line,dashed](d.north) -- ++(0,.45) -| node[pos=.28,above,font=\scriptsize]{update visited moves} (r.north);}
+\end{tikzpicture}\par\bigskip
+\only<1>{Balance promising moves with rarely tried alternatives.}
+\only<2>{Complete every outstanding delivery from the trial state.}
+\only<3>{Keep the cheapest feasible plan found on any branch.}
+\decknote{At the first click, choose an operation. Every legal move starts with equal preference. Later, the search balances good previous outcomes with moves it has tried less often. At the next click, the planner completes the remaining work. Finally, score the prefix and completion together and pass that value back up the path. Even if we later commit to a different move, we keep the best feasible plan seen, including the original planner completion.}
+\end{frame}

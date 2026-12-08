@@ -1,0 +1,13 @@
+\section{Learning}
+\begin{frame}{Why the final search uses a uniform prior}
+% E-9--E-11, E-20, E-22, E-36, E-45, E-46, E-49, E-50, E-51, E-82.
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+\foreach \x/\y/\t in {0/1.1/{Trial\\Rare successes},3.4/1.1/{Imitate\\Hints needed},6.8/1.1/{Guide\\Little gain},10.2/1.1/{Evaluate\\Unfinished plans},10.2/-.7/{Self-train\\Plateau},6.8/-.7/{Rank\\Imprecise},3.4/-.7/{Scale data\\Slow gains},0/-.7/{Prune\\Missed moves}}{
+\node[tile,minimum width=2.7cm] at (\x,\y) {\t};}
+\foreach \x in {1.38,4.78,8.18}{\draw[line](\x,1.1)--++(.60,0);\draw[line](\x+.60,-.7)--++(-.60,0);}
+\draw[line](10.2,.51)--(10.2,-.08);
+\end{tikzpicture}\par\medskip
+Planner completions gave a checkable cost.
+\decknote{We began with reinforcement learning. Successful sequences were rare. Demonstrations and exact mixture hints helped the policy learn simple dilutions, but its performance on mixtures varied. We tried giving the network smaller roles: guiding trials, judging unfinished plans, learning from search and ranking alternative moves. More labeled data reduced prediction error too slowly. Pruning would have removed useful moves. Under equal computing time, learned guidance gave no consistent advantage, so we retained equal initial preferences and complete plans for scoring.}
+\end{frame}

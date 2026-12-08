@@ -278,7 +278,7 @@ Written from `notes/paper_log.md`.
   Tectonic build, chapter stubs, README rules, REVIEW.md.* *Codex's full draft audited 2026-12-07 (`report/REVIEW.md`): all numbers trace to the log;
   framing fixes for D-105 / D-107.* *2026-12-08: user's revisions and suggestions 1–31 built
   or closed, each reviewed in `report/REVIEW.md`; opening example compared with published
-  methods (E-126); 20 pages, abstract 250 words.* Next: the user's voice edits; then slides.
+  methods (E-126); 20 pages, abstract 250 words.* *Slides set up 2026-12-08 (D-109): `slides/`, Beamer, section stubs, README outline.* Next: the user's voice edits on the report; talk length from the user; Codex drafts the slides section by section; Claude reviews each.
 
 ### Phase 8. Execution: scheduling, routing, washing (D-84, 2026-11-12)
 

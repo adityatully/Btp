@@ -1588,6 +1588,26 @@ Format: date · decision · alternatives considered · why · evidence.
   directly and records each review in `report/REVIEW.md`; one writer at a time. Slides later,
   from the finished report (user). Evidence: `report/README.md`, `report/main.tex`.
 
+- **D-109 (2026-12-08) End-sem slides in Beamer under `slides/` (user).** Alt: Canva through
+  an MCP (no text diff to review, two agents would overwrite each other, figures copied by
+  hand), a generated PowerPoint (hand edits lost on regeneration). Why: same Tectonic loop and
+  review workflow as the report (D-108): Codex drafts one section at a time from the finished
+  report, Claude reviews against the log and records it in `slides/REVIEW.md`, the user edits
+  wording. Figures come from `report/figs/` and `paper/figs/` without copies. Rules: D-105 to
+  D-107, intuition first, visual first with overlays, speaker notes in `\note{}`. Evidence:
+  `slides/README.md`, `slides/main.tex` (metropolis, 16:9).
+  Amended the same day (user): the talk is **10 minutes** plus Q&A, so 11 main slides; numbers
+  appear only in the Results part and no formula on any main slide; every other slide is
+  diagrams and the build-up of ideas. Numbers, formulas and tables move to backup slides.
+  Amended again the same day (user): Codex's first draft showed bare figures and two-word tiles
+  with the explanation only in the notes. The deck now follows the mid-sem deck's flow and
+  design (summary slide, history timeline, worked example, gap, method build-up, results,
+  conclusion; kicker + sentence title, explanation cards, takeaway bar, navy/teal/coral
+  palette, notes as WHAT TO SAY / IF ASKED), with more content: 17 main slides, explanation
+  on every slide. Evidence: `slides/README.md` (design system and slide-by-slide plan).
+  Then (user): the talk may run to about 15 minutes; time is not to limit the explanation, so
+  the 17 slides stay and nothing is cut to save time.
+
 ## 4. Experiments and results
 
 ### E-126 (2026-12-08) Published methods on the opening example val_emrcm-0007
