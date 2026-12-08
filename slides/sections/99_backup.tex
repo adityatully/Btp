@@ -57,20 +57,7 @@ Top-tenth pruning would discard 99 of 147 chosen moves.
 \end{columns}
 \note{\textbf{WHAT TO SAY}\par The dashed line marks the end of the imitation term. Single-dilution success reached 100 percent. Mixture success peaked at 97.5 percent, fell to 72.5 percent and ended at 85 percent. The value and pruning checks on the right were later, separate experiments. Read the curves as greedy validation, not training reward. Each point corresponds to grading the policy on unseen problems. Mixture success becomes unstable after imitation fades. The later checks investigate why learned guidance did not translate that early success into consistent savings on the full problem.\par\medskip\textbf{IF ASKED}\par Do the value and pruning figures come from this curve? They are separate later checks on harder problems.}
 \end{frame}
-\begin{frame}[t]
-% E-11, E-22, E-36, E-43, E-46, E-49--E-51, E-82.
-\heading{Backup · Learning}{Each network role tested a different decision}
-\small\begin{tabularx}{\linewidth}{lX}\toprule Role & Measured outcome\\\midrule
-Independent policy & Random play solved 2 of 1,200 single dilutions.\\
-Imitation + PPO & Single-mixture success peaked at 97.5\% and ended at 85\%.\\
-Prior & At equal time, learned and uniform cost ratios were 0.754 and 0.755.\\
-Value estimate & Replacing planner finishes left 47 of 99 cases unfinished.\\
-Expert iteration & One of four rounds passed its criterion.\\
-Direct ranking & Best epoch reached 52\% against a 55\% criterion.\\
-More training data & Median error fell from 194 to 139 cost units.\\
-Pruning & The top tenth missed 99 of 147 chosen moves.\\\bottomrule\end{tabularx}
-\note{\textbf{WHAT TO SAY}\par Each row represents a different attempt to exploit learning. The measurements are therefore deliberately different: success for policies, paired cost at equal time for priors, and precision or recall for ranking decisions. Compare a row with its own criterion. The evidence led us to use uniform preferences and planner completions in the final method, while retaining exact demonstrations as a useful way to teach simple dilutions.\par\medskip\textbf{IF ASKED}\par Why do the denominators differ? These were separate experiments aimed at different decisions.}
-\end{frame}
+
 \begin{frame}[t]
 % E-108, D-97.
 \heading{Backup · Published protocol}{MTDA illustrates how mixer hardware affects step counts}
@@ -82,4 +69,40 @@ Pruning & The top tenth missed 99 of 147 chosen moves.\\\bottomrule\end{tabularx
 \heading{Backup · Computation time}{Additional search trials take CPU time before loading}
 \begin{columns}[T,onlytextwidth]\column{.48\linewidth}\textbf{Multiple-target subset}\par Four planner variants: 32.1 s median.\\Search’s last improvement: 366.9 s median.\column{.48\linewidth}\textbf{Held-out subset}\par Four planner variants: 33.6 s median.\\Search’s last improvement: 312.6 s median.\end{columns}\medskip Conditional on the 1,042 problem–objective pairs where search improved on all available baselines.
 \note{\textbf{WHAT TO SAY}\par These are matched measurements on selected cases. First run the four planner variants and measure how much CPU time those runs take together. Then, on the same cases, read the timestamp of the final improvement from the search trace. The two medians differ because the search evaluates many hypothetical continuations. It spends that time offline before loading the reagents. These figures are not whole-benchmark median runtimes.\par\medskip\textbf{IF ASKED}\par Why use CPU seconds? They give a comparable cutoff for scoring the timed search trials.}
+\end{frame}
+
+\begin{frame}[t]
+% E-11, E-22, E-36, E-43, E-46, E-49--E-51, E-82.
+\heading{Backup · Learning}{Why did the project move from RL to search?}
+\small\begin{tabularx}{\linewidth}{lX}\toprule Role & Measured outcome\\\midrule
+Independent policy & Random play solved 2 of 1,200 single dilutions.\\
+Imitation + PPO & Single-mixture success peaked at 97.5\% and ended at 85\%.\\
+Prior & At equal time, learned and uniform cost ratios were 0.754 and 0.755.\\
+Value estimate & Replacing planner finishes left 47 of 99 cases unfinished.\\
+Expert iteration & One of four rounds passed its criterion.\\
+Direct ranking & Best epoch reached 52\% against a 55\% criterion.\\
+More training data & Median error fell from 194 to 139 cost units.\\
+Pruning & The top tenth missed 99 of 147 chosen moves.\\\bottomrule\end{tabularx}
+\note{\textbf{WHAT TO SAY}\par Each row represents a different attempt to exploit learning. The measurements are therefore deliberately different: success for policies, paired cost at equal time for priors, and precision or recall for ranking decisions. Compare a row with its own criterion. The evidence led us to use uniform preferences and planner completions in the final method, while retaining exact demonstrations as a useful way to teach simple dilutions.\par\medskip\textbf{IF ASKED}\par Why do the denominators differ? These were separate experiments aimed at different decisions.}
+\end{frame}
+\begin{frame}[t]\backtitle{Why use an exact solver only on small cases?}
+% E-85 and the certified optimum table.
+\begin{columns}[T,onlytextwidth]
+\column{.48\linewidth}\Panel{teal}{A}{What must be tracked}{After each mix, the solver must track every droplet’s composition and volume, free storage and outstanding deliveries. Each legal withdrawal can lead to a different state.}
+\column{.48\linewidth}\Panel{teal}{B}{What we could certify}{On the main benchmark we certified fluid-cost optima for 37 single dilutions, 10 single mixtures, 14 repeated-demand and 14 limited-storage cases.}
+\end{columns}\Take{Exact search gave us a reference on small cases. The planner can return a feasible plan while a proof is still out of reach.}
+\note{\textbf{WHAT TO SAY}\par An integer formulation would also have to represent intermediate mixtures and the order of withdrawals. We used exact search to certify small instances. We obtained no fluid-cost certificates on the multiple-target or held-out main sets.\par\medskip\textbf{IF ASKED}\par Did we benchmark an integer linear solver? The reported certificates come from exact search. They establish the optimum only for the certified cases and cost objective.}
+\end{frame}
+\begin{frame}[t]\backtitle{Which chip limits did the main benchmark use?}
+% Report Ch. 4, B1 benchmark design.
+\centering\begin{tabularx}{.9\linewidth}{@{}lX@{}}\toprule
+\textbf{Instance parameter} & \textbf{Range across the 605 problems}\\\midrule
+Reservoirs & 2 to 6 input fluids\\
+Assay demand & 1 to 10 targets, 1 to 4 deliveries per target\\
+Largest allowed mix & 3 to 10 volume units\\
+Storage, first four sets & 32 occupied droplet positions allowed\\
+Storage, constrained sets & 2 to 16 positions in limited-storage and held-out cases\\\bottomrule
+\end{tabularx}
+\Take{Each instance supplies its own limits. Replay checks every operation against them.}
+\note{\textbf{WHAT TO SAY}\par Distinguish the volume of one mix from the number of live droplets the chip can hold. A proposed mix can meet the volume limit and still leave too many droplets in storage. The ranges here describe the main benchmark.\par\medskip\textbf{IF ASKED}\par Did the equal-volume experiments use the same mixing rule? That separate benchmark restricted mixing to equal input amounts.}
 \end{frame}

@@ -1,13 +1,18 @@
 \begin{frame}[t]
 % E-9--E-11, E-20, E-22, E-35, E-36, E-45, E-46, E-49--E-51, E-82.
-\heading{Learning}{Eight roles for a network, and why each fell short}
-\begin{columns}[T,onlytextwidth]\column{.485\linewidth}{\Badge{amber}{!}\enspace\textbf{Trial and error}}: Reward successful play; useful sequences were rare.\par\smallskip
-{\Badge{amber}{!}\enspace\textbf{Imitate the planner}}: Copy good moves; gains needed exact hints and faded.\par\smallskip
-{\Badge{amber}{!}\enspace\textbf{Guide trials}}: Favor promising moves; planner completions carried the gain.\par\smallskip
-{\Badge{amber}{!}\enspace\textbf{Judge a state}}: Predict its value; a score still leaves deliveries unfinished.\par\smallskip
-\column{.485\linewidth}{\Badge{amber}{!}\enspace\textbf{Learn from search}}: Reuse trial outcomes; improvements failed to persist.\par\smallskip
-{\Badge{amber}{!}\enspace\textbf{Rank alternatives}}: Pick the cheaper move; errors exceeded the decision gap.\par\smallskip
-{\Badge{amber}{!}\enspace\textbf{Add training data}}: Improve precision; errors fell too slowly.\par\smallskip
-{\Badge{amber}{!}\enspace\textbf{Prune branches}}: Search more deeply; pruning discarded useful moves.\par\smallskip\end{columns}\Take{The final search uses equal initial preferences and scores trials with completed plans.}
-\note{\textbf{WHAT TO SAY}\par Follow the left column down and then the right. We first asked reinforcement learning to play alone and then supplied demonstrations. A successful start on simple dilutions did not transfer reliably to the harder decisions. We also tried to guide search, replace completions, learn from search outcomes, rank alternatives and prune branches. The values used for these decisions were less precise than the gap between good moves. More examples improved the estimates too slowly.\par\medskip\textbf{IF ASKED}\par What did learning achieve? With imitation and exact hints the agent solved the single-dilution validation set. The learning curve is in backup.\par\medskip\textbf{BE CAREFUL}\par This is a result about these experiments and operating budgets.}
+\heading{Learning}{Imitation learned dilutions. Could it help search?}
+\strip{\node[stage](a){Play alone};\node[stage,right=1cm of a](b){Help search};\node[stage,right=1cm of b](c){Refine decisions};\draw[patharrow](a)--(b);\draw[patharrow](b)--(c);}
+\begin{columns}[T,onlytextwidth]\column{.315\linewidth}
+\Badge{amber}{!} \textbf{Trial and error}\par Successful sequences were rare.\smallskip\par
+\Badge{teal}{\okmark{}} \textbf{Imitation}\par With exact hints, the network learned single dilutions.
+\column{.315\linewidth}
+\Badge{amber}{!} \textbf{Guide trials}\par Uniform guidance did as well.\smallskip\par
+\Badge{amber}{!} \textbf{Judge a state}\par A score leaves deliveries open.\smallskip\par
+\Badge{amber}{!} \textbf{Learn from search}\par Gains faded across rounds.
+\column{.315\linewidth}
+\Badge{amber}{!} \textbf{Rank moves}\par Errors exceeded the cost gaps.\smallskip\par
+\Badge{amber}{!} \textbf{Add data}\par Errors fell too slowly.\smallskip\par
+\Badge{amber}{!} \textbf{Prune moves}\par Pruning cut useful branches.
+\end{columns}\Take{The final search uses equal initial preferences and scores trials with completed plans.}
+\note{\textbf{WHAT TO SAY}\par Read the three phases from left to right. We first asked reinforcement learning to play alone and then supplied demonstrations. A successful start on simple dilutions did not transfer reliably to the harder decisions. We also tried to guide search, replace completions, learn from search outcomes, rank alternatives and prune branches. The values used for these decisions were less precise than the gap between good moves. More examples improved the estimates too slowly.\par\medskip\textbf{IF ASKED}\par What did learning achieve? With imitation and exact hints the agent solved the single-dilution validation set. The learning curve is in backup.\par\medskip\textbf{BE CAREFUL}\par This is a result about these experiments and operating budgets.}
 \end{frame}

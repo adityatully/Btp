@@ -1,30 +1,50 @@
 \documentclass[aspectratio=169,11pt]{beamer}
 \geometry{paperwidth=18.4cm,paperheight=10.35cm}
 \usetheme[progressbar=none,numbering=none,sectionpage=none]{metropolis}
-\usepackage{tikz,booktabs,tabularx,graphicx,colortbl,amssymb}
+\usepackage{tikz,booktabs,tabularx,graphicx,colortbl,amssymb,xstring}
 \usetikzlibrary{arrows.meta,positioning,calc,shapes.geometric}
 \graphicspath{{figs/}{../report/figs/}{../paper/figs/}}
-\definecolor{navy}{HTML}{24505F}
+% Design system: slides/README.md, "Design system". Colour roles: ink = text, navy = titles and
+% dark slides, teal = our method, coral = the one thing to look at, grey = context.
+\definecolor{ink}{HTML}{1B2B33}
+\definecolor{navy}{HTML}{1F4E5F}
 \definecolor{teal}{HTML}{167D7F}
 \definecolor{coral}{HTML}{D9573A}
-\definecolor{amber}{HTML}{D99A2B}
-\definecolor{card}{HTML}{F1F4F5}
-\definecolor{tealtint}{HTML}{E4F1F0}
-\definecolor{coraltint}{HTML}{FBE7E0}
-\definecolor{grey}{HTML}{55656D}
-\setbeamercolor{normal text}{fg=navy,bg=white}
+\definecolor{amber}{HTML}{C98A1C}
+\definecolor{card}{HTML}{F3F6F7}
+\definecolor{tealtint}{HTML}{E3F1F0}
+\definecolor{coraltint}{HTML}{FCEBE5}
+\definecolor{grey}{HTML}{66777E}
+\definecolor{rule}{HTML}{D3DCDF}
+\setbeamercolor{normal text}{fg=ink,bg=white}
 \setbeamercolor{alerted text}{fg=teal}
 \setbeamersize{text margin left=.68cm,text margin right=.68cm}
 \setbeamertemplate{navigation symbols}{}
 \setbeamertemplate{footline}{\hfill{\color{grey}\scriptsize\insertframenumber}\hspace{.6cm}\vspace{.18cm}}
-\setmainfont{texgyretermes}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold]
-\newcommand{\kicker}[1]{{\color{teal}\bfseries\fontsize{8.5}{10}\selectfont\MakeUppercase{#1}}\par}
-\newcommand{\heading}[2]{\vspace*{.20cm}\kicker{#1}\vspace{.07cm}{\rmfamily\bfseries\fontsize{21}{23}\selectfont #2\par}\vspace{.22cm}}
+\setsansfont{FiraSans}[Extension=.otf,UprightFont=*-Book,BoldFont=*-SemiBold,ItalicFont=*-BookItalic,BoldItalicFont=*-SemiBoldItalic]
+\newfontfamily\titlefont{FiraSans-SemiBold.otf}
+\newfontfamily\kickerfont{FiraSans-Medium.otf}[LetterSpace=6]
+\newcommand{\kicker}[1]{{\color{teal}\kickerfont\fontsize{8}{10}\selectfont\MakeUppercase{#1}}\par}
+\newcommand{\heading}[2]{\vspace*{.18cm}\kicker{#1}\vspace{.06cm}{\color{navy}\titlefont\fontsize{20}{23}\selectfont #2\par}\vspace{.30cm}}
 \newcommand{\Badge}[2]{\tikz[baseline=-.6ex]\node[circle,fill=#1,text=white,inner sep=0pt,minimum size=.39cm,font=\scriptsize\bfseries]{#2};}
-\newcommand{\Panel}[4]{\noindent\begin{tikzpicture}\node[fill=card,rounded corners=3pt,inner sep=6pt,text width=\dimexpr\linewidth-14pt\relax,align=left]{\Badge{#1}{#2}\enspace\textbf{#3}\par\smallskip #4};\end{tikzpicture}\par}
-\newcommand{\Take}[1]{\vfill\noindent\colorbox{coraltint}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\raggedright\color{navy}\rule{0pt}{2.4ex}\textbf{#1}\strut}}\par\vspace{.08cm}}
+% A text block: coloured left rule, bold heading, one or two sentences. A number badge only for steps.
+\newcommand{\Panel}[4]{\noindent\begin{tikzpicture}\node[inner xsep=0pt,inner ysep=1pt,text width=\dimexpr\linewidth-12pt\relax,align=left](t) at (0,0){\IfInteger{#2}{\Badge{#1}{#2}\enspace}{}\textbf{#3}\par\vspace{2pt}{\color{ink!88}#4}};\fill[#1]([xshift=-9pt]t.north west) rectangle ([xshift=-6.6pt]t.south west);\end{tikzpicture}\par\medskip}
+% The slide's one-sentence point: coral edge on a pale tint, at the foot of the slide.
+\newcommand{\Take}[1]{\vfill\noindent\begin{tikzpicture}\node[fill=coraltint,inner xsep=9pt,inner ysep=6pt,text width=\dimexpr\linewidth-19pt\relax,outer sep=0pt,align=left,text=ink,font=\bfseries](t){#1};\fill[coral](t.north west) rectangle ([xshift=3pt]t.south west);\end{tikzpicture}\par\vspace{.12cm}}
 \newcommand{\Stat}[3]{{\fontsize{25}{26}\selectfont\bfseries\color{teal}#1}\par\textbf{#2}\par #3\par}
-\tikzset{stage/.style={rounded corners=3pt,fill=card,inner sep=6pt,align=center,text=navy},active/.style={stage,fill=tealtint,draw=teal},patharrow/.style={-{Stealth[length=2mm]},draw=teal,thick},keyarrow/.style={patharrow,draw=coral},drop/.style={active,ellipse,minimum height=.90cm,inner xsep=4pt}}
+\tikzset{stage/.style={rounded corners=3pt,fill=card,inner sep=6pt,align=center,text=ink},active/.style={stage,fill=tealtint,draw=teal},patharrow/.style={-{Stealth[length=2mm]},draw=grey,thick},keyarrow/.style={patharrow,draw=coral},drop/.style={active,ellipse,minimum height=.90cm,inner xsep=4pt}}
+% Volume is written inside each droplet, and its colour and caption identify strength.
+\tikzset{fluid/.style={circle,draw=navy,thick,inner sep=1pt,minimum size=.9cm,font=\small\bfseries},sample/.style={fluid,fill=navy,text=white},half/.style={fluid,fill=teal!72!white,text=white},quarter/.style={fluid,fill=teal!22!white,text=navy},buffer/.style={fluid,fill=white,text=navy}}
+\newcommand{\fluidnode}[7]{\node[#2,minimum size=#7] (#1) at (#3,#4) {#5};\node[below=1pt of #1,font=\small,text=navy]{#6};}
+\newcommand{\chipedge}[1]{\draw[grey,dashed] (#1,-.65)--(#1,1.65);\node[anchor=south west,font=\small,text=grey] at (#1,1.25){Off chip};}
+\newcommand{\planstrip}{\par\vspace{.12cm}\centering\begin{tikzpicture}[node distance=.55cm]
+\node[stage] (i) {Assay and chip inputs};\node[active,right=of i] (p) {Planner + search};\node[stage,right=of p] (o) {Checked mixing graph};\draw[patharrow](i)--(p);\draw[keyarrow](p)--(o);
+\end{tikzpicture}\par}
+% Layout helpers (README "Design system"): comparison panel, highlighted step list, divider.
+\newcommand{\Compare}[3]{\noindent{\color{#1}\bfseries #2}\par\vspace{3pt}\noindent\begin{tikzpicture}\node[fill=card,rounded corners=4pt,inner sep=8pt,text width=\dimexpr\linewidth-16pt\relax,align=center,outer sep=0pt](b){#3};\draw[#1,line width=2pt]([xshift=4pt]b.north west)--([xshift=-4pt]b.north east);\end{tikzpicture}}
+\newcommand{\StepItem}[3]{\alt<#1>{\Badge{coral}{#1}\enspace\textbf{#2}\par\vspace{2pt}{\color{ink!88}#3}}{\Badge{rule}{\color{grey}#1}\enspace{\color{grey}#2}}\par\medskip}
+\newcommand{\Divider}[3]{{\setbeamercolor{background canvas}{bg=navy}\begin{frame}[plain]\color{white}\darkmotif
+\vspace*{1.5cm}{\color{teal!55!white}\titlefont\fontsize{38}{40}\selectfont #1}\par\vspace{.15cm}{\titlefont\fontsize{26}{29}\selectfont #2}\par\vspace{.25cm}{\color{white!78!navy}\large #3}\par\end{frame}}}
 \newcommand{\stepmark}[2]{\Badge{coral}{#1}\enspace\textbf{#2}}
 \newcommand{\strip}[1]{\begin{center}\begin{tikzpicture}[node distance=.48cm]#1\end{tikzpicture}\end{center}}
 \newcommand{\timelinepoint}[3]{\fill[teal] (#1,0) circle(2.3pt);\node[anchor=south,text=teal,font=\bfseries] at (#1,.09){#2};\node[anchor=north,text width=3cm,align=center] at (#1,-.14){#3};}

@@ -20,3 +20,8 @@ figs/suites.tex figs/stage-ratios.tex figs/optimum.tex: figs/make_tables.py ../r
 	python3 figs/make_tables.py
 
 main.pdf: figs/suites.tex figs/stage-ratios.tex figs/optimum.tex
+
+figs/slide-coverage.pdf: figs/make_coverage.py ../paper/tables/specialists.tex ../paper/tables/stages.tex
+	MPLBACKEND=Agg ../.venv/bin/python figs/make_coverage.py
+
+main.pdf: figs/slide-coverage.pdf

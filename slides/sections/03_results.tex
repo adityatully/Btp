@@ -1,7 +1,7 @@
 \begin{frame}[t]
 % E-85, E-86, E-91, E-96.
-\heading{Results}{The method covered every test problem}
-{\centering\includegraphics[width=\linewidth,height=3.3cm,keepaspectratio]{benchmark-coverage.pdf}\par}{\color{grey}\small Each bar: how many of the 605 main-benchmark problems a method could plan at all. Ours is the full bar on the right.}\par\smallskip\begin{columns}[T,onlytextwidth]\column{.40\linewidth}\Stat{4,075 / 4,075}{Problems planned}{Across four benchmark suites.}\column{.56\linewidth}\Stat{12 of 16}{Lower cost}{On the published methods’ designated objectives. Three comparisons were mixed and one had too few pairs.}\end{columns}
+\heading{Results}{Every problem planned, cheaper than most methods}
+{\centering\includegraphics[width=\linewidth,height=2.85cm,keepaspectratio]{slide-coverage.pdf}\par}{\color{grey}\small Each bar: how many of the 605 main-benchmark problems a method could plan at all. Ours is the full bar on the right.}\par\smallskip\begin{columns}[T,onlytextwidth]\column{.40\linewidth}\Stat{4,075 / 4,075}{Problems planned}{Across four benchmark suites.}\column{.56\linewidth}\Stat{12 of 16}{Lower cost}{On the published methods’ designated objectives. Three comparisons were mixed and one had too few pairs.}\end{columns}
 \note{\textbf{WHAT TO SAY}\par There are two different questions on this slide. First, how often did an implementation return a feasible plan? The chart shows this for the main benchmark. Across the four suites, our method returned a plan for every test problem. Second, what did those plans cost on jointly solved cases? Each published method was judged on its own objective. Twelve comparisons supported a reduction, three were mixed, and the remaining comparison had too few pairs.\par\medskip\textbf{IF ASKED}\par How was lower cost decided? We used the prespecified paired bootstrap interval and a limit on the share of losses.\par\medskip\textbf{BE CAREFUL}\par The other methods cover different problem classes.}
 \end{frame}
 
@@ -17,7 +17,38 @@
 \begin{frame}[t]
 % E-100 (frozen tests); E-80 (selected development cases).
 \heading{Results}{Search finds mixtures that later operations reuse}
-\strip{\node[active](a){Early mixture};\node[stage,right=1.3cm of a,yshift=.46cm](b){Later mix};\node[stage,right=1.3cm of a,yshift=-.46cm](c){Another later mix};\draw[keyarrow](a)--(b);\draw[patharrow](a)--(c);}\begin{columns}[T,onlytextwidth]\column{0.485\linewidth}\Stat{904 of 1,012}{Did other methods make it?}{These qualifying test wins retained a reused composition absent from every published comparison plan examined.}
+\strip{\node[half](a){};\node[left=.25cm of a]{Early mixture};
+\foreach \y/\name in {.55/Later mix,-.55/Another later mix}{
+\node[quarter,minimum size=.65cm](t) at (2.35,\y){};
+\draw[keyarrow](a)--(t);\node[right=.2cm of t]{\name};}}
+\begin{columns}[T,onlytextwidth]\column{0.485\linewidth}\Stat{904 of 1,012}{Did other methods make it?}{These qualifying test wins retained a reused composition absent from every published comparison plan examined.}
 \column{0.485\linewidth}\Stat{46 of 59}{Did that mix save cost?}{In these selected development cases, making a single intermediate accounted for at least half the saving.}\end{columns}\Take{Completing the remaining deliveries reveals which early mixtures earn back their cost.}
 \note{\textbf{WHAT TO SAY}\par The two counts answer different questions on different sets. The first starts with test wins that already reused a composition missing from our standalone planners. We then checked published comparison plans for that composition. The second test used selected development cases: finish immediately before a candidate mix and immediately after it, charging the mix in the second plan. A single mix recovered at least half the overall saving in forty-six cases.\par\medskip\textbf{IF ASKED}\par Is this a rate over all test problems? Both denominators are selected groups described on the slide.\par\medskip\textbf{BE CAREFUL}\par A composition absent from recorded plans could still be found by another run.}
+\end{frame}
+
+\begin{frame}[t]
+\heading{Results}{One problem, two plans}
+Deliver four units in the sample, reagent and buffer ratio $29:414:69$. % E-126
+\begin{columns}[T,onlytextwidth]
+\column{.49\linewidth}\textbf{Search}\hfill{\color{teal}\bfseries Cost 147}\par % E-126
+\begin{center}\begin{tikzpicture}[x=1cm,y=1cm]
+\node[half,minimum size=1.48cm,align=center](m) at (0,0){1:2:1}; % E-126
+\node[below=2pt of m,font=\small]{M2 · four units}; % E-126
+\foreach \y/\label/\vol in {1/M4/1,0/M6/2,-1/M7/1}{ % E-126
+\node[stage](d) at (3.8,\y){\label};
+\draw[keyarrow](m)--node[pos=.65,fill=white,inner sep=1pt,font=\small]{\vol\,u}(d);}
+\end{tikzpicture}\end{center}
+\column{.49\linewidth}\textbf{MTWM}\hfill{\color{teal}\bfseries Cost 178}\par % E-126
+\begin{center}\begin{tikzpicture}[x=1cm,y=1cm,recipe/.style={stage,inner sep=3pt,font=\small}]
+\node[recipe](a) at (0,.85){A: S + 6R}; % E-126
+\node[recipe](b) at (2.8,.85){B: 7A + buf}; % E-126
+\node[recipe](c) at (0,-.45){C: 6R + buf}; % E-126
+\node[recipe](d) at (2.8,-.45){D: 7C + B}; % E-126
+\node[recipe](e) at (5.55,.20){3B + 5D}; % E-126
+\draw[patharrow](a)--(b);\draw[patharrow](c)--(d);\draw[patharrow](b)--(d);
+\draw[patharrow](b)--(e);\draw[patharrow](d)--(e);
+\node[font=\small] at (2,-1.12){S = sample, R = reagent, buf = buffer};
+\end{tikzpicture}\end{center}\end{columns}
+\Take{Search draws the same amount of sample and four fewer reagent units, even with three extra mixes.} % E-126
+\note{\textbf{WHAT TO SAY}\par MTWM was the cheapest published plan returned for this development case. The search diagram shows just the three withdrawals from M2. Together they use its entire volume. MTWM also reuses fluid, but follows a different recipe. The right diagram shows all five mixes.\par\medskip\textbf{IF ASKED}\par Was the highlighted composition unique? MTMD also prepared it, but did not reuse it.} % E-126
 \end{frame}

@@ -50,7 +50,7 @@ make watch    # rebuilds on every save; open main.pdf in Skim
 4. **Explain on the slide, not only in the notes.** This is the main change from the draft.
    A listener who hears nothing must still follow each slide. Every main slide has:
    a kicker, a sentence title, a visual, short explanation text (two to four labelled
-   blocks, one or two sentences each, about 40–80 words in all), and usually a takeaway bar.
+   blocks, one or two sentences each, at most about 50 words outside the figure (design v2)), and usually a takeaway bar.
    No bare figure, no tile with only a label.
 5. **Build-ups with overlays.** The planner recipes and the search iteration grow one step per
    click (`\only<n>`, `\visible<n->`), with the explanation text changing on each click.
@@ -60,49 +60,100 @@ make watch    # rebuilds on every save; open main.pdf in Skim
 8. **Done means:** `make` builds with no errors or overfull boxes;
    `grep -rn 'pending\|todo' sections main.tex` finds nothing; every main slide passes rule 4.
 
-## Design system (copied from the mid-sem deck)
+## Design system (v2, Claude, 2026-12-08; replaces v1)
 
-Translate these into Beamer once, in `main.tex`, then use the macros everywhere.
+The user found the v1 look weak and asked Claude to set the design. The colours, fonts, block
+styles and helpers below are already in `main.tex`. Codex applies them slide by slide. Do not
+change the tokens in `main.tex` without asking.
 
-**Palette.** One dominant colour, two supporting, one accent.
+**Why v1 looked weak, and the rule that fixes each problem.**
 
-| Name | Hex | Use |
+| Problem in v1 | Rule now |
+|---|---|
+| Every slide had the same shape: a small strip on top, two grey cards, a pink bar. | Pick one of the layouts L1–L7 below for each slide, as the table at the end says. |
+| Diagrams were small and floated in white space; the text carried the slide. | **The picture is the hero.** On L1–L3 it takes at least half the content area. Size it with TikZ `x=`/`y=` and node distances, not by shrinking fonts. |
+| Colour everywhere, so nothing stood out. | **Colour roles** (below). At most one coral element per slide: the thing to look at. |
+| Times titles with thin Fira body text. | **Fira Sans only.** Titles SemiBold, body Book. |
+| Badges that mean nothing (?, !, A, B, tick). | A badge only for numbered steps (1, 2, 3). `\Panel` hides any other badge. |
+| Grey filled boxes for every paragraph. | Text blocks have a thin coloured rule on the left and no fill. Fill only for `\Compare` panels and diagram nodes. |
+
+**Colour roles** (defined in `main.tex`)
+
+| Token | Hex | Role |
 |---|---|---|
-| `navy` | `24505F` | Titles, body text, dark title and thank-you slides |
-| `teal` | `167D7F` | Our method, kickers, "what we do" blocks, positive results |
-| `coral` | `D9573A` | The key idea or the gap: one highlighted block or arrow per slide |
-| `amber` | `D99A2B` | Cautions, limits, "why it failed" marks |
-| `card` | `F1F4F5` | Block backgrounds |
-| `tealtint` | `E4F1F0` | Highlighted block background |
-| `coraltint` | `FBE7E0` | Takeaway bar background |
-| `grey` | `55656D` | Secondary text, captions, greyed-out stages |
+| `ink` | 1B2B33 | All body text |
+| `navy` | 1F4E5F | Titles; background of the title, divider and thank-you slides |
+| `teal` | 167D7F | Our method, its droplets and paths; kickers |
+| `coral` | D9573A | The one key element per slide: the early mix, the trial move, the takeaway edge |
+| `amber` | C98A1C | Only on the learning slide, for "fell short" |
+| `grey` | 66777E | Context: other stages, published methods, inactive steps, captions |
+| `card` | F3F6F7 | Fill of `\Compare` panels and diagram nodes |
+| `rule` | D3DCDF | Thin lines, inactive step badges |
 
-**Frame layout.** White background; drop the solid title bar.
-- **Kicker**: small caps, teal, above the title, naming part and topic:
-  `INTRODUCTION`, `THE PROBLEM · WORKED EXAMPLE`, `METHOD · PLANNER`, `RESULTS`, `LEARNING`.
-- **Title**: a full sentence that states the slide's message, in navy serif
-  (e.g. "A leftover droplet can make the next delivery"). Never a topic label.
-- **Page number** bottom right; no progress bar.
+Arrows are grey by default (`patharrow`); coral (`keyarrow`) only on the path that matters.
 
-**Slide types to provide as macros or environments.**
-- `\kicker{...}` and the sentence title.
-- **Card**: rounded `card` box with a bold navy heading (three to six words) and one or two
-  sentences under it. Grids of two, three or four cards side by side. A teal or coral icon
-  circle with a number or symbol before the heading.
-- **Numbered steps**: coral circles 1, 2, 3 joined by arrows, each with a heading and a line.
-- **Takeaway bar**: full-width strip at the bottom, `coraltint` background, one sentence, the
-  "so what" of the slide. Most slides end with one.
-- **Stat callout** (Results only): a big teal number with a one-line label under it.
-- **Figure with reading guide**: a figure is never alone. Beside or under it, say what to
-  look at ("Each bar is one published method; ours is the full bar on the right").
-- **Timeline**: dated markers on a line with a one-line label each (history slide).
-- **Pipeline strip**: boxes for the design stages; ours highlighted, the rest grey.
-- **Dark slides**: title and thank-you on a `navy` background with a faint electrode-grid
-  motif (a TikZ grid of small squares with two or three droplets). Reuse the motif small on
-  the introduction slide.
+**Type scale.**
+- Kicker: Fira Medium, 8 pt, letter-spaced, teal (`\kicker`).
+- Title: Fira SemiBold, 20 pt, navy, **one line, at most about 50 characters** (`\heading`).
+- Body: 11 pt Book, ink. Captions: `\small`, grey. Text in diagrams: at least `\small`.
+  Never `\footnotesize` or smaller on a main slide.
 
-**Fonts.** Serif for titles (e.g. TeX Gyre Termes or Cambria-like), sans for body (Fira Sans
-from metropolis is fine). Body text at least 11 pt; no `\tiny` on main slides.
+**Amount of text.** At most about 50 words on a slide outside the figure. If a slide needs
+more, the picture is not doing its job: redraw it, or move the words to the notes.
+
+**Takeaway bar** (`\Take`): only where the slide has one sentence to remember; about half the
+slides. One line, at most about 90 characters.
+
+**Layouts.** Each main slide uses exactly one. Copy the exemplars Claude built.
+
+| Layout | Use for | Shape | Exemplar |
+|---|---|---|---|
+| L1 Hero figure + steps | Anything that unfolds in clicks | Figure in the left 60–65%; right column a `\StepItem` list: the current step bold with its sentence, the other steps grey titles only | "Each trial tests a move against a finished plan" |
+| L2 Comparison | Two ways side by side | Two `\Compare` panels (grey header = the usual way, teal = ours); two lines of text below; takeaway | "A mix no recipe asks for can pay off later" |
+| L3 Full-width figure | A chart, the recipe trees, the two plans | Figure across the width, at least 45% of the slide height; one grey caption saying what to look at; at most two short text blocks | – |
+| L4 Big numbers | Results headlines | Two or three `\Stat` blocks in a row, each with a one-line label; a small figure if any | – |
+| L5 Text blocks | Summary, contributions, conclusion | 2×2 or 1×3 `\Panel` blocks, at most 25 words each, plus one small strip diagram | – |
+| L6 Table | The gap table, the game analogy | One table, the "ours" row in `tealtint`, one caption | – |
+| L7 Divider | The start of each part | `\Divider{01}{Problem}{one sentence}`, navy, with the electrode motif | "02 Method" |
+
+**Dividers.** One before each part, with these sentences:
+- 01 Problem: "What has to be prepared, and why no published method covers it."
+- 02 Method: already built.
+- 03 Results: "Sixteen published methods, one simulator, the same problems."
+- 04 Learning: "What we tried with a network, and why the final method does not use one."
+
+**Slide → layout.**
+
+| Slide (title) | Layout | What changes |
+|---|---|---|
+| Summary | L5 | Keep; shorten each block to about 20 words |
+| MEDA mixes unequal volumes… | L1 | Electrode grid as hero (larger), three steps: size, unequal mix, keep the rest |
+| The recipe is decided before… | L3 | Stage strip enlarged across the width; two short blocks under it |
+| A planner built to teach… (history) | L1 | Timeline as hero; its place is set by T2 |
+| A leftover droplet can make the next delivery | L1 | Droplet row as hero, about 1.4× larger; the three clicks as `\StepItem`s; the droplet key as a grey caption |
+| Inputs in, a checked mixing graph out | L3 | Keep the hub; make it fill the width |
+| No published method covers all five needs | L6 | Table larger; the how-to-read text becomes a one-line caption |
+| One method, built and checked end to end | L5 | Keep |
+| The planner tries the simplest recipe first | L1 | Droplet chain as hero; the clicks as steps 1–3 |
+| Two kinds of tree… | L3 | Three trees across the width, larger; the two explanation blocks below, one line each |
+| A mix no recipe asks for… | L2 | Done (exemplar) |
+| How would you judge a move… | L6 | Keep; add a small chess-board icon (TikZ 4×4 squares) beside the title row |
+| Each trial tests a move… | L1 | Done (exemplar) |
+| Every problem planned… | L4 + chart | Chart full width on top, two stats below; already close |
+| The advantage depends on… | L4 | Big numbers with the comparator (T5); two blocks below |
+| Search finds mixtures… | L4 | Droplet diagram left, the two stats right |
+| One problem, two plans | L2 | Two `\Compare` panels: MTWM (grey header) and ours (teal); costs as `\Stat` under each |
+| Learning | L1 | Three-phase timeline as hero; the roles as items under each phase |
+| Conclusion | L5 | Keep |
+
+**Before handing back.** For every changed slide, render it
+(`pdftoppm -r 80 -png -f N -l N main.pdf /tmp/s`), look at it, and check:
+- the title is one line;
+- the figure is the largest thing on the slide;
+- there is at most one coral element;
+- no text overlaps a line or a node;
+- the left edges of the title, text and figure line up;
+- nothing is smaller than `\small`.
 
 **Speaker notes** follow the mid-sem format, plain sentences:
 ```

@@ -4,13 +4,24 @@
 \begin{columns}[T,onlytextwidth]\column{0.485\linewidth}\Panel{teal}{?}{The preparation problem}{An assay needs multiple mixtures and copies. Its scarce fluids and limited storage must serve every delivery.}
 \column{0.485\linewidth}\Panel{teal}{+}{What we built}{Our planner takes the chip and assay as inputs. Search can try a mix before any recipe requests it.}\end{columns}\medskip\begin{columns}[T,onlytextwidth]\column{0.485\linewidth}\Panel{teal}{\okmark{}}{What we found}{We planned every test problem and lowered cost against most published methods on their own objectives.}
 \column{0.485\linewidth}\Panel{coral}{!}{What we learned}{A network learned simple dilutions. Its guidance gave no consistent gain in the final search.}\end{columns}
+\planstrip
 \note{\textbf{WHAT TO SAY}\par Start with the deliverable: one feasible plan for all the requested mixtures. Preparing them jointly matters because what remains after one delivery can supply the next. We built a planner that knows how to finish a recipe, then gave it a search that can look for better starting moves. The comparisons ask both whether a plan exists and what it costs. The learning experiments explain the choice of final method.\par\medskip\textbf{IF ASKED}\par Does the final method need training? It runs with a uniform preference over legal moves and a planner that completes each trial.}
 \end{frame}
 
 \begin{frame}[t]
 % Report chapters 1--3.
 \heading{Introduction}{MEDA mixes unequal volumes and keeps the rest}
-\begin{columns}[c,onlytextwidth]\column{.36\linewidth}\includegraphics[width=\linewidth]{chip.pdf}\column{.61\linewidth}\Panel{teal}{A}{Droplet size can vary}{A droplet covers a group of electrodes; a bigger group holds a bigger droplet.}\Panel{teal}{B}{Unequal parts can mix}{Take, say, one part of one droplet and three of another.}\Panel{teal}{C}{A portion can stay}{Take part of a droplet; the rest stays, with the same mixture.}\end{columns}\Take{A leftover droplet is a usable ingredient for a later recipe.}
+\begin{columns}[c,onlytextwidth]\column{.36\linewidth}\centering\begin{tikzpicture}[x=.38cm,y=.38cm]
+\foreach \x in {0,...,12}\foreach \y in {0,...,7}{\filldraw[fill=card,draw=white] (\x,\y) rectangle ++(.96,.96);}
+\filldraw[fill=teal!27,draw=teal,thick] (2.1,5.8) circle(.88);
+\filldraw[fill=teal!58,draw=teal,thick] (5.7,2.5) circle(1.85);
+\draw[keyarrow] (7.85,2.5)--(9.2,2.5);
+\filldraw[fill=teal!58,draw=teal,thick] (10.45,2.5) circle(.89);
+\node[font=\small,anchor=west] at (3.25,5.8){Small droplet};
+\draw[grey] (5.7,.53)--(5.7,-.36) (10.45,1.48)--(10.45,-.36);
+\node[below,font=\small] at (5.7,-.35){Remainder};
+\node[below,font=\small] at (10.45,-.35){Portion};
+\end{tikzpicture}\par\column{.61\linewidth}\Panel{teal}{A}{Droplet size can vary}{A droplet covers a group of electrodes; a bigger group holds a bigger droplet.}\Panel{teal}{B}{Unequal parts can mix}{Take, say, one part of one droplet and three of another.}\Panel{teal}{C}{A portion can stay}{Take part of a droplet; the rest stays, with the same mixture.}\end{columns}\Take{A leftover droplet is a usable ingredient for a later recipe.}
 \note{\textbf{WHAT TO SAY}\par Read the schematic from left to right. The small squares are electrodes, and differently sized groups can act on droplets with different volumes. In the preparation model we can choose unequal amounts from the two sources of a mix. If a source contains more than we need, the remaining droplet stays available at the same concentration. That last detail gives the planner an opportunity to reuse material.\par\medskip\textbf{IF ASKED}\par Can a droplet be arbitrarily large? The instance sets a maximum mixing volume and other chip limits.}
 \end{frame}
 
@@ -32,23 +43,52 @@
 \begin{frame}[t]
 % Report chapters 1--3.
 \heading{The problem · Worked example}{A leftover droplet can make the next delivery}
-\strip{\node[active](a){Sample + buffer};\node[active,right=of a](b){Half strength};\draw[patharrow](a)--(b);\visible<2->{\node[stage,right=.8cm of b,yshift=.48cm](c){Deliver half strength};\draw[patharrow](b)--(c);}\visible<3->{\node[stage,right=.8cm of b,yshift=-.48cm](d){Remainder + buffer};\node[active,right=of d](e){Quarter strength};\draw[keyarrow](b)--(d);\draw[patharrow](d)--(e);}\path[use as bounding box] (-1.5,-1.0) rectangle (12.4,1.0);}\begin{columns}[T,onlytextwidth]\column{0.485\linewidth}\Panel{teal}{?}{What the assay needs}{Deliver a half-strength sample and a quarter-strength sample. Both use the same scarce source fluid.}
+\begin{center}\begin{tikzpicture}
+\path[use as bounding box] (-1.5,-.85) rectangle (12.6,1.8);
+\chipedge{9.7}
+\only<1>{
+ \fluidnode{s}{sample}{0}{.5}{1 unit}{Sample}{1.05cm}
+ \fluidnode{b}{buffer}{2.1}{.5}{1 unit}{Buffer}{1.05cm}
+ \node at (1.05,.5){+};\fluidnode{h}{half}{5.7}{.5}{2 units}{Half strength}{1.45cm}
+ \draw[patharrow,shorten >=3pt](b)--node[above]{mix}(h);}
+\only<2>{
+ \fluidnode{h}{half}{1}{.5}{2 units}{Half strength}{1.45cm}
+ \fluidnode{r}{half}{6.3}{.5}{1 unit}{Retained}{1.05cm}
+ \fluidnode{d}{half}{11.4}{.5}{1 unit}{Half strength}{1.05cm}
+ \draw[patharrow,shorten >=3pt](h)--(r);
+ \draw[keyarrow,shorten >=3pt](h.north) to[out=35,in=145,looseness=.27] node[pos=.6,above]{deliver part} (d.north);}
+\only<3>{
+ \fluidnode{h}{half}{-.1}{.5}{1 unit}{Remainder}{1.05cm}
+ \fluidnode{b}{buffer}{2}{.5}{1 unit}{Buffer}{1.05cm}
+ \node at (.95,.5){+};\fluidnode{q}{quarter}{5.7}{.5}{2 units}{Quarter strength}{1.45cm}
+ \fluidnode{d}{quarter}{11.4}{.5}{1 unit}{Quarter strength}{1.05cm}
+ \draw[patharrow,shorten >=3pt](b)--node[above]{mix}(q);
+ \draw[keyarrow,shorten >=3pt](q)--node[above]{deliver part}(d);}
+\only<1>{\node[font=\small,text=grey] at (5.5,-1.08){Dark = sample\qquad White = buffer\qquad Intermediate shade = sample strength};}
+\end{tikzpicture}\end{center}
+\begin{columns}[T,onlytextwidth]\column{0.485\linewidth}\Panel{teal}{?}{What the assay needs}{Deliver a half-strength sample and a quarter-strength sample. Both use the same scarce source fluid.}
 \column{0.485\linewidth}\only<1>{\Panel{coral}{1}{Make the shared droplet}{Mix one unit of sample with one unit of buffer to make two units at half strength.}}\only<2>{\Panel{coral}{2}{Deliver the first portion}{Dispense one unit at half strength. The remaining unit stays on the chip and occupies a storage slot.}}\only<3>{\Panel{coral}{3}{Dilute the remaining portion}{Mix the remaining half-strength unit with an equal volume of buffer. Deliver the requested quarter-strength portion.}}\end{columns}\Take{The first delivery changes which ingredients and storage slots the next one can use.}
 \note{\textbf{WHAT TO SAY}\par Begin with pure sample and buffer. On the first view, draw equal amounts and mix them. On the next click, deliver part of that half-strength droplet to the first target. Keep the rest and remember that keeping it occupies a storage slot. The last click adds buffer to the remainder to produce quarter strength. The second delivery can now be supplied without making another fresh draw of sample.\par\medskip\textbf{IF ASKED}\par What happens to any extra quarter-strength volume? It can supply later demand or count toward unused or discarded volume.}
 \end{frame}
 
 \begin{frame}[t]
 % Report chapters 1--3.
-\heading{The problem}{The assay and chip limits define a checked mixing graph}
-\begin{columns}[T,onlytextwidth]\column{0.485\linewidth}\Panel{teal}{A}{Available fluids}{Supply the reservoirs and their prices. In our default setting, sample is most expensive and buffer is cheapest.}
-\column{0.485\linewidth}\Panel{teal}{B}{Requested deliveries}{Specify each mixture, the volume per droplet, the number of copies and the acceptable concentration error.}\end{columns}\smallskip\begin{columns}[T,onlytextwidth]\column{0.485\linewidth}\Panel{teal}{C}{Physical limits}{Set the largest mix volume, the storage capacity and whether partial withdrawals are allowed.}
-\column{0.485\linewidth}\Panel{teal}{D}{Optimization priority}{Choose whether fluid consumption, the number of mixes or waste should carry the greatest cost.}\end{columns}\Take{Assay and chip inputs   $\rightarrow$   planner and search   $\rightarrow$   mixing graph checked by replay.}
+\heading{The problem}{Inputs in, a checked mixing graph out}
+\begin{center}\begin{tikzpicture}[input/.style={stage,text width=4cm,align=left},x=1cm,y=1cm]
+\node[active](p) at (0,0){Planner + search};
+\node[input](f) at (-4.75,1.05){\textbf{Available fluids}\\Reservoirs and unit prices};
+\node[input](d) at (-4.75,-1.05){\textbf{Requested deliveries}\\Mixtures, volumes, copies and tolerance};
+\node[input](l) at (4.75,1.05){\textbf{Physical limits}\\Mix volume, storage and partial withdrawals};
+\node[input](o) at (4.75,-1.05){\textbf{Cost priorities}\\Prices for fluid, mixes and waste};
+\foreach \n in {f,d,l,o}{\draw[patharrow](\n)--(p);}
+\end{tikzpicture}\end{center}
+\Take{Replay checks every transfer, storage limit and delivery in the resulting graph.}
 \note{\textbf{WHAT TO SAY}\par A target is more than a concentration. We also need its delivery volume and how often it must be delivered. The same volume divided into several deliveries can have different storage implications. The chip specifies which operations can be performed. Costs tell us how to compare feasible plans. The simulator replays the chosen mixing graph and checks material transfers, target fulfillment, and the number of live droplets after every operation.\par\medskip\textbf{IF ASKED}\par How do I change the plan for a different assay? Supply the new targets, chip constraints and cost profile to the same method.}
 \end{frame}
 
 \begin{frame}[t]
 % Report chapters 1--3.
-\heading{The gap}{Published methods cover different parts of the problem}
+\heading{The gap}{No published method covers all five needs}
 \begin{columns}[c,onlytextwidth]\column{.64\linewidth}\centering
 {\fontsize{11}{13}\selectfont\setlength{\tabcolsep}{2.5pt}\begin{tabular}{lccccc}\toprule
 &Unequal&Multiple&Multiple&Repeat&Storage\\
@@ -64,9 +104,10 @@ DDMT &--&--&\okmark{}&\okmark{}&\okmark{}\\
 
 \begin{frame}[t]
 % Report chapters 1--3.
-\heading{Aim and contributions}{One method builds and checks the whole preparation plan}
+\heading{Aim and contributions}{One method, built and checked end to end}
 \begin{columns}[T,onlytextwidth]\column{0.485\linewidth}\Panel{teal}{1}{General preparation}{The same algorithm handles simple dilutions and repeated deliveries of complex mixtures by changing its inputs.}
 \column{0.485\linewidth}\Panel{coral}{2}{Search over recipes}{Try an early mix, then let the planner complete every delivery. Compare the costs of finished plans.}\end{columns}\medskip\begin{columns}[T,onlytextwidth]\column{0.485\linewidth}\Panel{teal}{3}{Learning experiments}{Test which decisions a network can learn and whether its guidance helps at equal computing time.}
 \column{0.485\linewidth}\Panel{teal}{4}{Common comparison}{Reimplement published methods and replay their plans with the same exact simulator and cost accounting.}\end{columns}
+\planstrip
 \note{\textbf{WHAT TO SAY}\par Our main contribution is the combination of search and the completion planner. One proposes early operations and the other makes their eventual costs measurable. A second part of the project investigated whether learning could help choose those moves. For evaluation, we reconstructed published methods and used the same engine to check both their plans and ours. That helps separate a real saving in material from a difference in counting conventions.\par\medskip\textbf{IF ASKED}\par What is the output that another stage would consume? A validated directed acyclic graph with volumes on its edges.}
 \end{frame}

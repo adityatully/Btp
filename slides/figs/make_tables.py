@@ -9,7 +9,10 @@ results = (root / "report/chapters/05_results.tex").read_text()
 for label, name in [("tab:suites", "suites"), ("tab:opt", "optimum")]:
     start = results.index(r"\begin{tabular", results.index(r"\label{" + label + "}"))
     match = re.search(r"\\end\{tabularx?\}", results[start:])
-    (out / (name + ".tex")).write_text(results[start : start + match.end()] + "\n")
+    table = results[start : start + match.end()]
+    if name == "suites":
+        table = table.replace("p{3.1cm}", r">{\raggedright\arraybackslash}p{3.1cm}")
+    (out / (name + ".tex")).write_text(table + "\n")
 rows = []
 for line in (root / "paper/tables/stages.tex").read_text().splitlines():
     cells = line.split(" & ")
