@@ -1,13 +1,13 @@
-\section{Learning}
-\begin{frame}{Why the final search uses a uniform prior}
-% E-9--E-11, E-20, E-22, E-36, E-45, E-46, E-49, E-50, E-51, E-82.
-\centering
-\begin{tikzpicture}[x=1cm,y=1cm]
-\foreach \x/\y/\t in {0/1.1/{Trial\\Rare successes},3.4/1.1/{Imitate\\Hints needed},6.8/1.1/{Guide\\Little gain},10.2/1.1/{Evaluate\\Unfinished plans},10.2/-.7/{Self-train\\Plateau},6.8/-.7/{Rank\\Imprecise},3.4/-.7/{Scale data\\Slow gains},0/-.7/{Prune\\Missed moves}}{
-\node[tile,minimum width=2.7cm] at (\x,\y) {\t};}
-\foreach \x in {1.38,4.78,8.18}{\draw[line](\x,1.1)--++(.60,0);\draw[line](\x+.60,-.7)--++(-.60,0);}
-\draw[line](10.2,.51)--(10.2,-.08);
-\end{tikzpicture}\par\medskip
-Planner completions gave a checkable cost.
-\decknote{We began with reinforcement learning. Successful sequences were rare. Demonstrations and exact mixture hints helped the policy learn simple dilutions, but its performance on mixtures varied. We tried giving the network smaller roles: guiding trials, judging unfinished plans, learning from search and ranking alternative moves. More labeled data reduced prediction error too slowly. Pruning would have removed useful moves. Under equal computing time, learned guidance gave no consistent advantage, so we retained equal initial preferences and complete plans for scoring.}
+\begin{frame}[t]
+% E-9--E-11, E-20, E-22, E-35, E-36, E-45, E-46, E-49--E-51, E-82.
+\heading{Learning}{Eight roles for a network, and why each fell short}
+\begin{columns}[T,onlytextwidth]\column{.485\linewidth}{\Badge{amber}{!}\enspace\textbf{Trial and error}}: Reward successful play; useful sequences were rare.\par\smallskip
+{\Badge{amber}{!}\enspace\textbf{Imitate the planner}}: Copy good moves; gains needed exact hints and faded.\par\smallskip
+{\Badge{amber}{!}\enspace\textbf{Guide trials}}: Favor promising moves; planner completions carried the gain.\par\smallskip
+{\Badge{amber}{!}\enspace\textbf{Judge a state}}: Predict its value; a score still leaves deliveries unfinished.\par\smallskip
+\column{.485\linewidth}{\Badge{amber}{!}\enspace\textbf{Learn from search}}: Reuse trial outcomes; improvements failed to persist.\par\smallskip
+{\Badge{amber}{!}\enspace\textbf{Rank alternatives}}: Pick the cheaper move; errors exceeded the decision gap.\par\smallskip
+{\Badge{amber}{!}\enspace\textbf{Add training data}}: Improve precision; errors fell too slowly.\par\smallskip
+{\Badge{amber}{!}\enspace\textbf{Prune branches}}: Search more deeply; pruning discarded useful moves.\par\smallskip\end{columns}\Take{The final search uses equal initial preferences and scores trials with completed plans.}
+\note{\textbf{WHAT TO SAY}\par Follow the left column down and then the right. We first asked reinforcement learning to play alone and then supplied demonstrations. A successful start on simple dilutions did not transfer reliably to the harder decisions. We also tried to guide search, replace completions, learn from search outcomes, rank alternatives and prune branches. The values used for these decisions were less precise than the gap between good moves. More examples improved the estimates too slowly.\par\medskip\textbf{IF ASKED}\par What did learning achieve? With imitation and exact hints the agent solved the single-dilution validation set. The learning curve is in backup.\par\medskip\textbf{BE CAREFUL}\par This is a result about these experiments and operating budgets.}
 \end{frame}

@@ -1,51 +1,57 @@
-% B.Tech. Project-I end-semester presentation (NSUT). Built from the finished report (D-109).
-% Build: `make` in this folder (Tectonic). Rules and slide outline: slides/README.md.
-% Every number carries a comment naming its paper-log ID, as in the report.
 \documentclass[aspectratio=169,11pt]{beamer}
-
+\geometry{paperwidth=18.4cm,paperheight=10.35cm}
 \usetheme[progressbar=none,numbering=none,sectionpage=none]{metropolis}
-\usepackage{tikz}
-\usetikzlibrary{arrows.meta,positioning}
-\definecolor{ink}{HTML}{153C49}
-\definecolor{sea}{HTML}{13756E}
-\definecolor{mist}{HTML}{E4F1EF}
-\definecolor{clay}{HTML}{9A4830}
-\setbeamercolor{frametitle}{bg=ink,fg=white}
-\setbeamercolor{alerted text}{fg=sea}
-\setbeamercolor{normal text}{fg=ink,bg=white}
-\tikzset{tile/.style={draw=sea,fill=mist,rounded corners=3pt,align=center,inner sep=7pt,font=\small},line/.style={-{Stealth[length=2mm]},thick,draw=sea}}
-\newcommand{\signal}[2]{{\Large\bfseries\color{sea}#1}\par\smallskip #2}
-\newcommand{\decknote}[1]{\note{#1}}
-
-\usepackage{booktabs}
-\usepackage{tabularx}
-\usepackage{graphicx}
+\usepackage{tikz,booktabs,tabularx,graphicx,colortbl,amssymb}
+\usetikzlibrary{arrows.meta,positioning,calc,shapes.geometric}
 \graphicspath{{figs/}{../report/figs/}{../paper/figs/}}
-
-\title{Search-Guided Multi-Target Sample Preparation on MEDA Biochips}
-\subtitle{B.Tech.\ Project-I End-Semester Evaluation}
-\author{Aditya Tully (2023UCS1521), Ayushman Singh (2023UCS1560), Anjali (2023UCS1593)}
-\institute{Supervisor: Dr.\ Ankur Gupta \quad Department of CSE, NSUT}
-\date{}
-
+\definecolor{navy}{HTML}{24505F}
+\definecolor{teal}{HTML}{167D7F}
+\definecolor{coral}{HTML}{D9573A}
+\definecolor{amber}{HTML}{D99A2B}
+\definecolor{card}{HTML}{F1F4F5}
+\definecolor{tealtint}{HTML}{E4F1F0}
+\definecolor{coraltint}{HTML}{FBE7E0}
+\definecolor{grey}{HTML}{55656D}
+\setbeamercolor{normal text}{fg=navy,bg=white}
+\setbeamercolor{alerted text}{fg=teal}
+\setbeamersize{text margin left=.68cm,text margin right=.68cm}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}{\hfill{\color{grey}\scriptsize\insertframenumber}\hspace{.6cm}\vspace{.18cm}}
+\setmainfont{texgyretermes}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold]
+\newcommand{\kicker}[1]{{\color{teal}\bfseries\fontsize{8.5}{10}\selectfont\MakeUppercase{#1}}\par}
+\newcommand{\heading}[2]{\vspace*{.20cm}\kicker{#1}\vspace{.07cm}{\rmfamily\bfseries\fontsize{21}{23}\selectfont #2\par}\vspace{.22cm}}
+\newcommand{\Badge}[2]{\tikz[baseline=-.6ex]\node[circle,fill=#1,text=white,inner sep=0pt,minimum size=.39cm,font=\scriptsize\bfseries]{#2};}
+\newcommand{\Panel}[4]{\noindent\begin{tikzpicture}\node[fill=card,rounded corners=3pt,inner sep=6pt,text width=\dimexpr\linewidth-14pt\relax,align=left]{\Badge{#1}{#2}\enspace\textbf{#3}\par\smallskip #4};\end{tikzpicture}\par}
+\newcommand{\Take}[1]{\vfill\noindent\colorbox{coraltint}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\raggedright\color{navy}\rule{0pt}{2.4ex}\textbf{#1}\strut}}\par\vspace{.08cm}}
+\newcommand{\Stat}[3]{{\fontsize{25}{26}\selectfont\bfseries\color{teal}#1}\par\textbf{#2}\par #3\par}
+\tikzset{stage/.style={rounded corners=3pt,fill=card,inner sep=6pt,align=center,text=navy},active/.style={stage,fill=tealtint,draw=teal},patharrow/.style={-{Stealth[length=2mm]},draw=teal,thick},keyarrow/.style={patharrow,draw=coral},drop/.style={active,ellipse,minimum height=.90cm,inner xsep=4pt}}
+\newcommand{\stepmark}[2]{\Badge{coral}{#1}\enspace\textbf{#2}}
+\newcommand{\strip}[1]{\begin{center}\begin{tikzpicture}[node distance=.48cm]#1\end{tikzpicture}\end{center}}
+\newcommand{\timelinepoint}[3]{\fill[teal] (#1,0) circle(2.3pt);\node[anchor=south,text=teal,font=\bfseries] at (#1,.09){#2};\node[anchor=north,text width=3cm,align=center] at (#1,-.14){#3};}
+\newcommand{\electrodes}{\begin{tikzpicture}[x=.31cm,y=.31cm]
+\foreach \x in {0,...,9}\foreach \y in {0,...,8}{\draw[white,opacity=.2] (\x,\y) rectangle ++(.85,.85);}
+\fill[teal!55!white,opacity=.65,rounded corners=5pt] (1,5) rectangle (3.8,7.8);
+\fill[coral!72!white,opacity=.65,rounded corners=5pt] (5,1) rectangle (8.8,4.8);
+\end{tikzpicture}}
+\newcommand{\darkmotif}{\begin{tikzpicture}[remember picture,overlay]\node[anchor=east] at ([xshift=-.4cm]current page.east){\electrodes};\end{tikzpicture}}
+\newcommand{\backtitle}[1]{\heading{Backup}{#1}}
+\newcommand{\okmark}{\ensuremath{\checkmark}}
 \begin{document}
-\begin{frame}[plain]
-\includegraphics[height=1.25cm]{nsut_logo.png}\hfill{\small Netaji Subhas University of Technology}\par\bigskip
-{\LARGE\bfseries Search-Guided Multi-Target\\ Sample Preparation on MEDA Biochips\par}
-\medskip{\color{sea}\insertsubtitle}\par\bigskip
-{\small\begin{tabular}{@{}lll@{}}Aditya Tully & Ayushman Singh & Anjali\\[-2pt]
-\footnotesize 2023UCS1521 & \footnotesize 2023UCS1560 & \footnotesize 2023UCS1593\end{tabular}\par}
-\medskip{\small Supervisor: Dr.\ Ankur Gupta \quad Department of CSE}
-\note{Open briefly with the assay design question: which mixtures should we make before the chip is loaded? Introduce the team and supervisor.}
-\end{frame}
-
+\setlength{\parskip}{2pt}
+{\setbeamercolor{background canvas}{bg=navy}
+\begin{frame}[plain]\color{white}\darkmotif
+\includegraphics[height=1.12cm]{nsut_logo.png}\quad {\bfseries Netaji Subhas University of Technology}\par\medskip
+{\color{tealtint}B.Tech. Project-I End-Semester Evaluation}\par\smallskip
+{\rmfamily\bfseries\fontsize{24}{27}\selectfont Search-Guided Multi-Target\\Sample Preparation on MEDA Biochips\par}
+\medskip Aditya Tully (2023UCS1521) \quad Ayushman Singh (2023UCS1560)\\Anjali (2023UCS1593)\par
+\smallskip Supervisor: Dr. Ankur Gupta\\Department of Computer Science and Engineering
+\note{\textbf{WHAT TO SAY}\par An assay can use scarce sample at several concentrations and require more than one delivery of each. Every mix uses fluid and occupies space on the chip. Our project concerns a decision the designer can make before loading anything: which sequence of mixes should supply those deliveries? We will follow one small dilution example from the chip model through the planner and search, then show what happened on published comparisons.\par\medskip\textbf{IF ASKED}\par What is the deliverable? A mixing graph whose operations and volumes have been replayed in an exact simulator.}
+\end{frame}}
 \input{sections/01_context}
 \input{sections/02_method}
 \input{sections/03_results}
 \input{sections/04_learning}
 \input{sections/05_close}
-
 \appendix
 \input{sections/99_backup}
-
 \end{document}

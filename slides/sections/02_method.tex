@@ -1,54 +1,40 @@
-\section{Method}
-\begin{frame}{Build the recipe from the droplets available}
-\begin{columns}[c,onlytextwidth]
-\column{.45\textwidth}
-\begin{itemize}
-\item<1-> Deliver a stored droplet
-\item<2-> Mix available sources
-\item<3-> Work backward
-\item<4-> Build a split tree
-\item<5-> Try a reactant-cost tree
-\end{itemize}
-\column{.50\textwidth}
-\centering\begin{tikzpicture}[x=1cm,y=1cm,every node/.style={font=\scriptsize},dot/.style={circle,fill=sea,inner sep=2.8pt},src/.style={circle,draw=sea,fill=mist,inner sep=2.8pt}]
-\path[use as bounding box] (-.45,-1.2) rectangle (5.5,1.25);
-\node[dot,label=below:Delivery] (z) at (4.8,0){};
-\only<1>{\node[src,label=above:Stored droplet](a) at (1.6,0){};\draw[line](a)--(z);}
-\only<2->{\node[dot,label=above:Mix](m) at (3.55,0){};\draw[line](m)--(z);
-\node[src](a) at (2.35,.65){};\node[src](b) at (2.35,-.65){};\draw[line](a)--(m);\draw[line](b)--(m);}
-\only<3->{\node[src](c) at (1.1,1){};\node[src](d) at (1.1,.27){};\draw[line](c)--(a);\draw[line](d)--(a);}
-\only<4->{\node[src](e) at (1.1,-.27){};\node[src](f) at (1.1,-1){};\draw[line](e)--(b);\draw[line](f)--(b);}
-\only<5>{\node[font=\scriptsize,text=clay,anchor=east,align=right] at (.95,1){Costly\\sample};\fill[clay](c) circle(2.8pt);}
-\end{tikzpicture}\par
-\only<1>{Dispense the matching mixture.}\only<2>{Choose compatible input volumes.}\only<3>{Find the missing precursor.}\only<4>{Build both branches.}\only<5>{Price each reservoir draw.}
+\begin{frame}[t]
+% Report chapters 1--3.
+\heading{Method · Planner}{The simplest recipe uses a droplet already on the chip}
+\begin{center}\begin{tikzpicture}[node distance=.9cm]
+\only<1>{\node[drop](a){Stored quarter strength};\node[stage,right=of a](b){Deliver quarter strength};\draw[patharrow](a)--(b);}
+\only<2>{\node[drop](a){Half strength + buffer};\node[drop,right=of a](b){Quarter strength};\node[stage,right=of b](c){Deliver};\draw[patharrow](a)--(b);\draw[patharrow](b)--(c);}
+\only<3>{\node[stage](a){Sample + buffer};\node[drop,right=of a](b){Half strength};\node[drop,right=1.45cm of b](c){Quarter strength};\draw[patharrow](a)--(b);\draw[keyarrow](b)--node[above=4pt,font=\scriptsize]{add buffer}(c);}
+\end{tikzpicture}\end{center}\begin{columns}[T,onlytextwidth]\column{0.485\linewidth}\Panel{teal}{?}{The delivery goal}{We need quarter-strength sample. The useful recipe depends on the volumes and concentrations already available.}
+\column{0.485\linewidth}\only<1>{\Panel{coral}{1}{Direct delivery}{A stored droplet matches the target and contains enough volume. Take the requested portion and deliver it.}}\only<2>{\Panel{coral}{2}{Use one mix}{Half-strength sample is available. Mix it with an equal portion of buffer to reach quarter strength.}}\only<3>{\Panel{coral}{3}{Work backward}{If half strength is missing, use the last mix to identify that precursor, then find a recipe for it.}}\end{columns}\Take{Try applicable recipes on copies of the chip state and choose the lowest extra cost per delivery.}
+\note{\textbf{WHAT TO SAY}\par Reveal the alternatives in order. If quarter strength already exists, check its volume and deliver it. If only half strength exists, equal parts of that droplet and buffer give the target directly. If the half-strength source is missing, reason back from the last mix to find what must be prepared first. The planner tests applicable candidates and credits fluid already drawn when pricing them. A longer recipe can still win if it uses cheaper inputs.\par\medskip\textbf{IF ASKED}\par Does the first feasible candidate always win? No. The planner compares incremental cost per delivery.}
+\end{frame}
 
-\end{columns}
-\decknote{Reveal each candidate in turn. Start with the stock on the chip. If a stored droplet matches, use it. Otherwise try one legal mix. To work backward, imagine the last mix for quarter strength: buffer would need a half-strength partner. If that partner is missing, look for its inputs. Trees let us prepare both inputs, and the reactant-cost tree considers the price of those branches. The planner prices applicable recipes per delivery. Fluid already drawn is paid for.}
+\begin{frame}[t]
+% Report Fig. 3.1; worked construction in notes/method_explained.md.
+\heading{Method · Planner}{Two kinds of tree can prepare missing ingredients}
+\begin{columns}[c,onlytextwidth]\column{.60\linewidth}\includegraphics[width=\linewidth]{recipes.pdf}\par{\color{grey}\small Each box is one mix; each arrow carries fluid into the next mix. Same target, three recipes.}\column{.38\linewidth}\Panel{teal}{A}{Split the target}{Break it into smaller mixtures until each part comes from a reservoir or a stored droplet.}\Panel{teal}{B}{Protect expensive fluid}{The reactant-cost tree joins two prepared branches so that less costly sample is drawn.}\end{columns}\Take{The cheapest recipe depends on the droplets already available.}
+\note{\textbf{WHAT TO SAY}\par Read the three panels as alternative recipes for the same delivery. The left tree breaks the target down into smaller parts. The middle chain is the approach from the previous slide. The right tree constructs both branches and chooses the amounts to combine with the cost of the input fluid in mind. A recipe using more mixes can still win if it saves expensive sample. Leftovers can change the preferred recipe when further deliveries remain.\par\medskip\textbf{IF ASKED}\par Does a split tree guarantee feasibility on arbitrary chips? Its operations and storage needs must pass the same legality checks as every other candidate.}
 \end{frame}
-\begin{frame}{Why try a mix before a recipe asks for it?}
-\centering
-\begin{tikzpicture}
-\node[tile] (a) {Try an early mix};
-\node[tile,right=.85cm of a] (b) {Finish the deliveries};
-\node[tile,right=.85cm of b] (c) {Price the whole plan};
-\draw[line](a)--(b);\draw[line](b)--(c);
-\end{tikzpicture}\par\bigskip
-Like a chess engine, judge a move by what follows.
-\decknote{The planner can choose the cheapest recipe for the current delivery, yet miss a useful mixture that none of its recipes requests. Think of a chess engine examining a line before committing to a move. Our search tries an early mix and asks the planner to finish from the resulting droplets. This gives a feasible ending whose full cost we can measure. The mix pays for itself only if later savings outweigh the extra work.}
+
+\begin{frame}[t]
+% Report chapters 1--3.
+\heading{Method · Search}{An extra mix now can lower the cost of later deliveries}
+\strip{\node[stage](a){Current droplets};\node[stage,right=.8cm of a,yshift=.48cm](b){Prepare next target};\node[active,right=.8cm of a,yshift=-.48cm](c){Try an early mix};\node[stage,right=1cm of b](d){Finish deliveries};\node[active,right=1cm of c](e){Finish with reuse};\draw[patharrow](a)--(b);\draw[keyarrow](a)--(c);\draw[patharrow](b)--(d);\draw[keyarrow](c)--(e);}\begin{columns}[T,onlytextwidth]\column{0.485\linewidth}\Panel{teal}{A}{The planner’s choice}{Price the recipes for the next delivery using the droplets on hand. A useful new mixture may be missing from every recipe.}
+\column{0.485\linewidth}\Panel{coral}{B}{The search’s choice}{Like a chess player testing a move, try it and play out the line. Here the planner supplies the ending.}\end{columns}\Take{Charge the early mix to the whole plan. Keep it only when later savings justify it.}
+\note{\textbf{WHAT TO SAY}\par The top branch uses an available recipe for the next target. The lower branch makes a mixture that no current recipe has requested. That move costs something immediately. Like looking ahead in chess, the point is to compare the endings. The planner supplies all the remaining deliveries on each branch, so search can compare actual totals. A branch with the extra mix is useful only if the resulting complete plan costs less.\par\medskip\textbf{IF ASKED}\par What if the early mix occupies too much space? The simulator checks storage after each operation, and an infeasible completion cannot replace the best plan.}
 \end{frame}
-\begin{frame}{How a trial changes the next search decision}
-\centering
-\begin{tikzpicture}[x=1cm,y=1cm]
-\path[use as bounding box] (-1,-1.35) rectangle (11,1.4);
-\node[tile] (r) at (0,0) {Current\\droplets};
-\node[tile] (a) at (3,1) {Try a mix};
-\node[tile] (b) at (3,-1) {Other move};
-\draw[line](r)--(a);\draw[line](r)--(b);
-\visible<2->{\node[tile] (c) at (6.3,1) {Planner finishes};\draw[line](a)--(c);}
-\visible<3->{\node[tile] (d) at (9.4,1) {Score plan};\draw[line](c)--(d);\draw[line,dashed](d.north) -- ++(0,.45) -| node[pos=.28,above,font=\scriptsize]{update visited moves} (r.north);}
-\end{tikzpicture}\par\bigskip
-\only<1>{Balance promising moves with rarely tried alternatives.}
-\only<2>{Complete every outstanding delivery from the trial state.}
-\only<3>{Keep the cheapest feasible plan found on any branch.}
-\decknote{At the first click, choose an operation. Every legal move starts with equal preference. Later, the search balances good previous outcomes with moves it has tried less often. At the next click, the planner completes the remaining work. Finally, score the prefix and completion together and pass that value back up the path. Even if we later commit to a different move, we keep the best feasible plan seen, including the original planner completion.}
+
+\begin{frame}[t]
+% Report chapters 1--3.
+\heading{Method · Search}{Each trial tests a move against a finished plan}
+\begin{center}\begin{tikzpicture}[node distance=.52cm]
+\node[stage](a){Chip state};\node[active,right=of a,yshift=.36cm](b){Chosen branch};\node[stage,right=of a,yshift=-.52cm](x){Alternative};\draw[patharrow](a)--(b);\draw[patharrow](a)--(x);
+\visible<2->{\node[active,right=of b](c){Trial move};\draw[keyarrow](b)--(c);}
+\visible<3->{\node[active,right=of c](d){Completed plan};\draw[patharrow](c)--(d);}
+\visible<4->{\draw[keyarrow,dashed](d.north)--++(0,.38)-| (b.north);}
+\path[use as bounding box] (-1.1,-1) rectangle (10.8,1.3);
+\end{tikzpicture}\end{center}\begin{columns}[T,onlytextwidth]\column{0.485\linewidth}\only<1>{\Panel{coral}{1}{Pick a branch}{Balance moves that led to cheap plans with alternatives that have been tried less often.}}\only<2>{\Panel{coral}{2}{Try a legal operation}{Expand the branch by applying one mix, delivery or discard that obeys the chip limits.}}\only<3>{\Panel{coral}{3}{Finish the deliveries}{Use the planner to satisfy every remaining request from the new droplets. Include the operations already taken.}}\only<4>{\Panel{coral}{4}{Score and remember}{Pass the completed plan’s score back along the path. Save it if it is the cheapest feasible plan seen.}}
+\column{0.485\linewidth}\Panel{teal}{\okmark{}}{Keep the best plan}{A feasible initial planner recipe stays available. A cheaper completed trial from any branch can replace it.}\end{columns}\Take{After a group of trials, commit the most tried move and search again.}
+\note{\textbf{WHAT TO SAY}\par Begin at the current chip state. Select a promising branch while giving rarely tried moves a chance. On the next click, expand a legal operation. The third view adds a planner completion covering the rest of the assay. Finally, use the whole plan cost to update the moves on the visited path. The best complete plan survives even if the next search decision follows a different branch. Repeat while time and deliveries remain.\par\medskip\textbf{IF ASKED}\par Does committing to a branch discard a cheaper answer? The algorithm separately retains the best feasible complete plan seen so far.}
 \end{frame}

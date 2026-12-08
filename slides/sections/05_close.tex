@@ -1,12 +1,16 @@
-\section{Conclusion}
-\begin{frame}{What the planner gives the assay designer}
-\signal{A validated preparation recipe}{Change the assay demands, chip limits or costs and run the same method.}
-\par\medskip
-Search can discover a mixture worth making early.\\
-Next: faster completions, deeper search and on-chip routing.
-\decknote{The output is an explicit mixing graph that can be replayed and checked. We found that some early mixtures save enough later fluid to justify making them. The practical bottleneck is finishing a trial cheaply enough to look deeper into a long plan. Downstream, the graph can become input to placement, scheduling and routing.}
+\begin{frame}[t]
+% Report chapters 1--3.
+\heading{Conclusion}{A checked mixing graph links planning to execution}
+\begin{columns}[T,onlytextwidth]\column{0.323\linewidth}\Panel{teal}{\okmark{}}{What we built}{A general planner and search return a replay-validated recipe. Published methods run in the same simulator for comparison.}
+\column{0.323\linewidth}\Panel{coral}{!}{What we learned}{A deliberately prepared intermediate can save scarce fluid later. Learned guidance offered no consistent benefit here.}
+\column{0.323\linewidth}\Panel{teal}{$\rightarrow$}{What comes next}{Faster completions could let search decide more moves in long plans before its time budget runs out.}\end{columns}\Take{Next stage: schedule, place and route the planned droplets, with washing where needed.}
+\note{\textbf{WHAT TO SAY}\par Leave the audience with the artifact they could use: a checked graph giving the required mixes, their dependencies and transferred volumes. Searching over a planner made it possible to consider useful mixtures outside an immediate target recipe. Learning was valuable as an experiment because it showed which decisions the network could and could not make accurately. The practical next step is faster completion for deeper search, followed by downstream work on executing the graph.\par\medskip\textbf{IF ASKED}\par What is the next measurable improvement? Measure time to a first feasible plan and the cost reached under the same CPU budget.}
 \end{frame}
-\begin{frame}[standout]
-Thank you. Questions?
-\note{End the timed talk here. Use the following slides only in response to questions.}
-\end{frame}
+
+{\setbeamercolor{background canvas}{bg=navy}
+\begin{frame}[plain]\color{white}\darkmotif
+{\color{tealtint}\bfseries QUESTIONS}\par\medskip
+{\rmfamily\bfseries\fontsize{32}{36}\selectfont Thank you. Questions?\par}
+\medskip A useful early mix can serve several later deliveries.
+\note{\textbf{WHAT TO SAY}\par That concludes the main presentation. The central idea is to test a possible early mix by finishing the preparation and seeing what it saves. We have backup slides on the exact rules, cost weights, comparison protocols, learning experiments and computation time. If there is a question about a result, I can show its denominator and objective alongside the relevant published comparison.\par\medskip\textbf{IF ASKED}\par Where is the complete account? The companion B.Tech. Project-I report contains the methods, sources and benchmark details.}
+\end{frame}}
