@@ -34,27 +34,12 @@ Fukui & Cost reduction by reusing intermediate droplets & 2024~\cite{fukui2024re
 SIMOP & Simulation-guided optimization for sample preparation & 2021~\cite{bera2021simop} & waste\\
 \bottomrule\end{tabularx}\end{table}
 
-\section{Where does an intermediate come from?}
-Liang \emph{et al.}\ construct low-reactant-cost mixing trees and extend
-them to share operations across targets~\cite{liang2019mrcm,liang2020multitarget}.
-Kundu and Roy minimize waste within single-target mixture graphs and extend
-sharing across a set of target ratios~\cite{kundu2022dfmm,kundu2023mixing}.
-Fukui and Yamashita reduce reagent consumption by reusing intermediate
-droplets in MEDA preparation~\cite{fukui2024reuse}. Our planner draws on
-this work directly. A reactant-cost tree is one of its available recipes,
-and residual volume from any recipe can supply a later delivery. The outer
-search changes how a candidate intermediate enters the plan. It can
-introduce a legal mix before selecting any target recipe, then use the
-remaining deliveries to evaluate the resulting droplet.
+Rotary mixers offer a useful comparison across chip designs. Kumar \emph{et al.}\ schedule repeated deliveries to reduce storage and completion time~\cite{kumar2016kms}. Kamal \emph{et al.}\ design a dilution algorithm around a segmented rotary mixer~\cite{kamal2020mtda}. One rotary operation can combine inputs that require several two-input mixes on MEDA, so the same recipe can have different operation counts on the two chips.
 
-Kumar \emph{et al.}\ address repeated demand on a rotary mixer by
-scheduling preparation to reduce storage use and completion time~\cite{kumar2016kms}.
-Continuous-flow chips offer a further point of comparison. Kamal
-\emph{et al.}\ co-design a dilution algorithm, segmented rotary mixer and
-storage architecture~\cite{kamal2020mtda}. One rotation may implement a
-mix that takes several binary merges under~\eqref{eq:mix}. We therefore
-report both counts in the protocol comparison.
+\section{When is a mixture worth making early?}
+If two target recipes need the same mixture, making it once can save a second draw from the reservoirs. Liang \emph{et al.}\ use this idea to reduce reactant cost across targets~\cite{liang2019mrcm,liang2020multitarget}. Kundu and Roy seek mixtures that reduce waste, first for one target and then for several~\cite{kundu2022dfmm,kundu2023mixing}. Fukui and Yamashita show how reusing an intermediate droplet can reduce reagent consumption~\cite{fukui2024reuse}.
 
+Our planner can reuse a droplet left by an earlier recipe. The search asks a further question: is it worth deliberately making a mixture now, even if the next target does not call for it? It tries the mix, then has the planner finish every outstanding delivery. If the plan fits in storage, its cost shows whether later savings cover the extra mix and the fluid it used.
 
 \section{Problem statement and research gap}
 Among the reviewed methods, DDMT combines demand with a storage constraint on equal-volume dilutions. The MEDA mixture methods support unequal input volumes and reuse across targets. The combination we study requires specified copies of several multireagent mixtures under a storage limit after every operation. A recipe for one target can consume material reserved for another. Consequently, feasibility depends on the order of operations as well as the individual recipes.
