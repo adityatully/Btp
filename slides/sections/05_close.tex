@@ -1,13 +1,13 @@
 \begin{frame}[t]
-% Report chapters 1--3.
-\heading{Conclusion}{A checked mixing graph links planning to execution}
+% E-67, E-85, E-86, E-96; report chapters 5 and 6.
+\heading{Conclusion}{Conclusion, limits and next steps}
 \begin{columns}[T,onlytextwidth]
 \column{.32\linewidth}\Panel{teal}{\okmark{}}{Settled}{One general planner returns a checked mixing graph. An early mix can supply several later operations.}
-\column{.32\linewidth}\Panel{grey}{!}{Limits}{On long plans, search decides only the first few moves. Mix counts depend on the hardware. Some benchmarks reconstruct published examples.}
-\column{.32\linewidth}\Panel{teal}{$\rightarrow$}{Next}{Speed up planner completions so search can decide more moves. Use the graph to schedule and execute the assay.}
+\column{.32\linewidth}\Panel{grey}{!}{Limits}{At equal mixing, cost matched NFSP at precisions 4–6. Some deeper dilutions cost 3–5\% more. Across 65 certified B2b cases, mean cost was 12.7\% above optimum.}
+\column{.32\linewidth}\Panel{teal}{$\rightarrow$}{Next}{Search decides only the first few moves of long plans. Faster completions could let it look deeper before chip execution.}
 \end{columns}
 \strip{\node[stage](a){Sample preparation};\node[active,right=of a](b){Schedule};\node[active,right=of b](c){Place};\node[active,right=of c](d){Route};\node[active,right=of d](e){Wash};\draw[patharrow](a)--(b);\draw[patharrow](b)--(c);\draw[patharrow](c)--(d);\draw[patharrow](d)--(e);}
-\note{\textbf{WHAT TO SAY}\par Leave the audience with the artifact they could use: a checked graph giving the required mixes, their dependencies and transferred volumes. Searching over a planner made it possible to consider useful mixtures outside an immediate target recipe. Learning was valuable as an experiment because it showed which decisions the network could and could not make accurately. The practical next step is faster completion for deeper search, followed by downstream work on executing the graph.\par\medskip\textbf{IF ASKED}\par What is the next measurable improvement? Measure time to a first feasible plan and the cost reached under the same CPU budget.}
+\note{\textbf{WHAT TO SAY}\par Leave the audience with the artifact they could use: a checked graph giving the required mixes, their dependencies and transferred volumes. Searching over a planner made it possible to consider useful mixtures outside an immediate target recipe. Learning was valuable as an experiment because it showed which decisions the network could and could not make accurately. The practical next step is faster completion for deeper search, followed by downstream work on executing the graph.\par\medskip\textbf{IF ASKED}\par What is the next measurable improvement? Measure time to a first feasible plan and the cost reached under the same CPU budget. Four- and five-fluid mixtures remain challenging. The 12.7\% gap is the average across the certified B2b subset. Mix counts depend on the hardware, and some benchmarks reconstruct published examples.}
 \end{frame}
 
 {\setbeamercolor{background canvas}{bg=navy}

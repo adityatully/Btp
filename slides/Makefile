@@ -25,3 +25,16 @@ figs/slide-coverage.pdf: figs/make_coverage.py ../paper/tables/specialists.tex .
 	MPLBACKEND=Agg ../.venv/bin/python figs/make_coverage.py
 
 main.pdf: figs/slide-coverage.pdf
+
+figs/slide-forest.pdf: figs/make_forest.py ../paper/tables/specialists.tex
+	MPLBACKEND=Agg ../.venv/bin/python figs/make_forest.py
+
+figs/slide-optimum.pdf: figs/make_optimum.py figs/optimum.tex
+	MPLBACKEND=Agg ../.venv/bin/python figs/make_optimum.py
+
+main.pdf: figs/slide-forest.pdf figs/slide-optimum.pdf
+
+figs/target-cards.tex: figs/make_target_cards.py ../benchmarks/test_s5_v1.json
+	python3 figs/make_target_cards.py
+
+main.pdf: figs/target-cards.tex

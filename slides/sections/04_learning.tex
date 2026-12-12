@@ -1,32 +1,40 @@
 \Divider{04}{Learning}{What we tried with a network, and why the final method does not use one.}
+
 \begin{frame}[t]
-% Project timeline: notes/plan.md; E-9--E-22, E-36, E-91.
-\heading{Learning · Project history}{Why we moved from reinforcement learning to search}
-\begin{columns}[c,onlytextwidth]\column{.60\linewidth}\centering
-\begin{tikzpicture}[x=1cm,y=1cm]
-\node[active](root) at (0,0){Chip state};
-\node[stage](a) at (3,1.3){Try a mix};
-\node[stage](b) at (3,-1.3){Try a delivery};
-\draw[patharrow](root)--(a);\draw[patharrow](root)--(b);
-\node[active](x) at (7,1.3){Finished plan};
-\node[active](y) at (7,-1.3){Finished plan};
-\foreach \u/\v in {a/x,b/y}{\draw[patharrow,dashed](\u)--node[above,font=\small]{planner}(\v);}
-\end{tikzpicture}\par{\small\color{grey}Search compares the cost of two complete recipes.}
-\column{.35\linewidth}
-\StepItem{1}{Train by trial}{Successful sequences were rare when the agent chose moves unaided.}
-\StepItem{2}{Build a teacher}{A planner supplied demonstrations and could finish cases its pupil left incomplete.}
-\StepItem{3}{Search over recipes}{Completing a trial gave search a concrete plan to score.}\end{columns}
-\note{\textbf{WHAT TO SAY}\par The mid-semester proposal was broader: we originally considered learning across the full chip-design pipeline. We narrowed the implemented problem to sample preparation and built a simulator that could validate each action exactly. Training from scratch produced too few successful trajectories. Making a planner to demonstrate solutions gave us something more useful: a reliable way to finish a search trial. We tested multiple network roles and reconstructed published methods before writing up the results.\par\medskip\textbf{IF ASKED}\par Did the project abandon its original question? It narrowed the scope and changed how it solves the preparation stage.}
+% E-9--E-11, E-22, E-35, E-36, E-43, E-46, E-49--E-51, E-82
+\heading{Learning}{Eight roles for a network, September to November}
+\strip{\node[stage](s){Sept: propose RL};\node[stage,right=of s](a){Oct: play alone};\node[stage,right=of a](b){Late Oct: assist search};\node[stage,right=of b](c){Nov: refine};\foreach \u/\v in {s/a,a/b,b/c}{\draw[patharrow](\u)--(\v);}}
+\begin{columns}[T,onlytextwidth]
+\column{.31\linewidth}\textbf{Play alone}\par\smallskip
+\textbf{Trial}: random play solved 2 of 1,200 dilutions.\par\smallskip
+\textbf{Imitation + PPO}: mixture success peaked at 97.5\% and ended at 85\%.
+\column{.32\linewidth}\textbf{Assist search}\par\smallskip
+\textbf{Prior}: learned and uniform priors improved on the reference in 85 and 83 of 99 cases.\par
+\textbf{Value}: replacing the planner left 47 of 99 unfinished.\par
+\textbf{Learn from search}: 1 of 4 rounds passed.
+\column{.32\linewidth}\textbf{Refine decisions}\par\smallskip
+\textbf{Rank}: 52\% against a 55\% threshold.\par
+\textbf{Add data}: 3,000 to 100,000 examples cut median error by 28\%.\par
+\textbf{Prune}: would discard 99 of 147 chosen moves.
+\end{columns}
+\note{\textbf{WHAT TO SAY}\par These were eight different decisions, each evaluated on its own task. The teacher built for imitation could finish problems directly, so it became a way to price a search move. We then asked whether a learned model could improve selection or replace completion. More training examples and branch pruning still left the difficult distinctions unresolved.\par\medskip\textbf{IF ASKED}\par The 85 and 83 counts compare two prior settings against the same reference. At equal time on thirteen difficult cases their cost ratios were 0.754 and 0.755. These are not published-method win counts.}
 \end{frame}
 
 \begin{frame}[t]
-% E-9--E-11, E-20, E-22, E-35, E-36, E-45, E-46, E-49--E-51, E-82.
-\heading{Learning}{Imitation learned dilutions. Could it help search?}
-\begin{columns}[T,onlytextwidth]
-\column{.315\linewidth}\Panel{teal}{1}{Play alone}{Trial and error rarely finished a recipe. With planner demonstrations and exact hints, imitation learned single dilutions.}
-\column{.315\linewidth}\Panel{teal}{2}{Help search}{Uniform guidance did as well. A value estimate left deliveries open. Retraining on search moves gave no lasting gain.}
-\column{.315\linewidth}\Panel{teal}{3}{Refine decisions}{Ranking errors exceeded the gaps between moves. More data reduced errors too slowly, and pruning removed useful moves.}
+% E-22, E-36, E-46, E-51
+\heading{Learning}{Prediction error was nine times the move-cost gap}
+\begin{columns}[c,onlytextwidth]\column{.54\linewidth}
+\textbf{Median cost units, same scale}\par\medskip
+\begin{tikzpicture}[x=.048cm,y=1cm]
+\node[anchor=west] at (0,1.5){Error in the predicted value};
+\fill[coral] (0,.85) rectangle (142,1.22);\node[right] at (142,1.03){142};
+\node[anchor=west] at (0,.32){Gap between the two best moves};
+\fill[teal] (0,-.34) rectangle (16,.03);\node[right] at (16,-.16){16};
+\end{tikzpicture}
+\column{.43\linewidth}\textbf{Where imitation succeeded}\par
+\includegraphics[width=\linewidth]{e22.pdf}
+\par{\small Single-dilution validation reached 100\%. Mixture performance fluctuated.}
 \end{columns}
-\Take{The final search scores completed plans and gives legal moves equal initial preference.}
-\note{\textbf{WHAT TO SAY}\par Read the three phases from left to right. We first asked reinforcement learning to play alone and then supplied demonstrations. A successful start on simple dilutions did not transfer reliably to the harder decisions. We also tried to guide search, replace completions, learn from search outcomes, rank alternatives and prune branches. The values used for these decisions were less precise than the gap between good moves. More examples improved the estimates too slowly.\par\medskip\textbf{IF ASKED}\par What did learning achieve? With imitation and exact hints the agent solved the single-dilution validation set.\par\medskip\textbf{BE CAREFUL}\par This is a result about these experiments and operating budgets.}
+\Take{The final search uses equal preferences and measures cost by finishing the actual plan.}
+\note{\textbf{WHAT TO SAY}\par A useful move selector must distinguish the best move from its nearest alternative. In the resolution experiment the prediction error was much larger than that difference. The learning curve shows a different task where imitation did work: selecting successful moves on simple dilutions. Success on that task did not transfer into consistently better search at equal computing time.\par\medskip\textbf{IF ASKED}\par The E-22 curve used forty unseen cases per stage and one training seed. The 142 and 16 measurements came from the separate E-46 resolution experiment.}
 \end{frame}

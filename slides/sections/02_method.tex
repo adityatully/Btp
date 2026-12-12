@@ -1,5 +1,26 @@
-% EXEMPLAR (Claude): section divider; one before each part.
 \Divider{02}{Method}{First a planner that always finishes, then a search that looks further ahead.}
+
+\newcommand{\methodmap}[1]{\par{\small\color{grey}Inputs $\rightarrow$ Simulator $\rightarrow$ \ifnum#1=1\textcolor{teal}{\textbf{Planner}}\else Planner\fi\ $\rightarrow$ \ifnum#1=2\textcolor{teal}{\textbf{Search}}\else Search\fi\ $\rightarrow$ Commit $\rightarrow$ Replay $\rightarrow$ Graph}\par}
+
+\begin{frame}[t]
+% E-91, E-101; D-79, D-83
+\heading{Method}{The method at a glance}
+\begin{center}\begin{tikzpicture}[x=.97cm,y=1cm,box/.style={stage,text width=3.35cm,minimum height=1.55cm,font=\small}]
+\node[box](i) at (0,0){\textbf{Assay and chip}\\Targets, limits, prices};
+\node[box](s) at (4.25,0){\textbf{Exact simulator}\\Exact fractions; legal mixes, deliveries and discards};
+\node[box](p) at (8.5,0){\textbf{First plan}\\Milliseconds on simple cases};
+\node[box,fill=tealtint](l) at (12.75,0){\textbf{Search trials}\\Select, try, finish, score, back up};
+\node[box,draw=coral](c) at (12.75,-2.25){\textbf{Commit a move}\\Choose the most visited branch};
+\node[box](best) at (8.5,-2.25){\textbf{Cheapest plan}\\Keep every improvement};
+\node[box](v) at (4.25,-2.25){\textbf{Replay}\\Check exact volumes, storage and deliveries};
+\node[box](g) at (0,-2.25){\textbf{Mixing graph}\\Operations and fluid transfers};
+\foreach \a/\b in {i/s,s/p,p/l,l/c,c/best,best/v,v/g}{\draw[patharrow](\a)--(\b);}
+\draw[teal,->](c.east) to[bend right=45] (l.east);
+\end{tikzpicture}\end{center}
+\Take{Run up to 256 trials per move. Keep the best complete plan found by 900 CPU seconds.}
+\note{\textbf{WHAT TO SAY}\par The simulator stores exact fractions and offers legal actions. We begin with a complete planner recipe, so improving the plan never requires losing the initial answer. A trial tries a move and prices its consequences by letting the planner finish the remaining deliveries. The search then commits a move and repeats until the problem is finished or its CPU budget expires.\par\medskip\textbf{IF ASKED}\par Simple planner calls can finish in milliseconds. On larger multi-target instances the initial pass can take seconds. The 900-second cutoff is an evaluation budget.}
+\end{frame}
+
 \begin{frame}[t]
 % Report chapters 1--3.
 \heading{Method · Planner}{The planner tries the simplest recipe first}
@@ -21,15 +42,16 @@
 \column{.35\linewidth}
 \StepItem{1}{Deliver directly}{A stored droplet already matches the target. Withdraw the requested volume.}
 \StepItem{2}{Use one mix}{Combine equal parts of half-strength sample and buffer.}
-\StepItem{3}{Work backward}{Make the missing half-strength droplet first. Use one unit in the final mix.}\end{columns}
-\Take{Try each recipe on a copy of the chip and compare the extra cost per delivery.}
+\StepItem{3}{Work backward}{Build the missing precursor in a chain of up to three mixes.}\end{columns}
+{\small Try four target orders, serving one delivery at a time. Keep leftovers. If space runs out, evict an idle droplet farthest from open targets.} % E-110, E-114
+\methodmap{1}
 \note{\textbf{WHAT TO SAY}\par Read the alternatives from top to bottom. If quarter strength already exists, check its volume and deliver it. If only half strength exists, equal parts of that droplet and buffer give the target directly. If the half-strength source is missing, reason back from the last mix to find what must be prepared first. The planner tests applicable candidates and credits fluid already drawn when pricing them. A longer recipe can still win if it uses cheaper inputs.\par\medskip\textbf{IF ASKED}\par Does the first feasible candidate always win? No. The planner compares incremental cost per delivery.}
 \end{frame}
 
 \begin{frame}[t]
 % Report Fig. 3.1; worked construction in notes/method_explained.md.
-\heading{Method · Planner}{Two kinds of tree can prepare missing ingredients}
-\begin{center}\begin{tikzpicture}[x=1.65cm,y=.97cm,
+\heading{Method · Planner}{Three recipes for the same target}
+\begin{center}\begin{tikzpicture}[x=1.65cm,y=.9cm,
  mix/.style={draw=teal,fill=tealtint,rounded corners=2pt,minimum width=1.12cm,inner sep=3pt,font=\small\bfseries}]
 \foreach \x/\t in {0/Split tree,2.85/Chain,6.1/Reactant-cost tree}{\node[font=\bfseries] at (\x,3.35){\t};}
 \node[mix](sa) at (0,2.55){3S + 5R};\node[mix](st) at (0,.45){A + B};
@@ -39,13 +61,14 @@
 \node[mix](ma) at (5.2,2.55){S + R};\node[mix](mc) at (5.2,1.5){2A + 2B};
 \node[mix](md) at (7.05,1.5){R + B};\node[mix](mt) at (6.1,.45){3C + D};
 \draw[patharrow](ma)--node[right,font=\small]{A}(mc);\draw[patharrow](mc)--node[left,font=\small]{C}(mt);\draw[patharrow](md)--node[right,font=\small]{D}(mt);
-\node[align=center,font=\small,text=grey] at (0,-.20){Draws the most sample};
-\node[align=center,font=\small,text=teal] at (6.1,-.20){Draws the least sample};
-\node[font=\small] at (3.3,-.78){S: sample\quad R: reagent\quad B: buffer};
+\node[align=center,font=\small,text=grey] at (0,-.20){3 sample units · 2 mixes};
+\node[align=center,font=\small,text=teal] at (6.1,-.20){1 sample unit · 4 mixes};
+\node[font=\small] at (2.85,-.20){2 sample units · 3 mixes};\node[font=\small] at (3.3,-.78){S: sample\quad R: reagent\quad B: buffer};
 \end{tikzpicture}\end{center}
-{\small\color{grey}Each box is one mix. The arrows trace fluid through three recipes for the same target.}
-\begin{columns}[T,onlytextwidth]\column{.48\linewidth}\Panel{grey}{}{Split tree}{Split until each input is available.}
-\column{.48\linewidth}\Panel{teal}{}{Reactant-cost tree}{Join branches to save sample.}\end{columns}
+{\small\color{grey}Each arrow carries a portion into the next mix.}
+\begin{columns}[T,onlytextwidth]\column{.48\linewidth}\textbf{Fewer mixes can cost more.}
+\column{.48\linewidth}\small Joining branches saves sample.\end{columns}
+\methodmap{1}
 \note{\textbf{WHAT TO SAY}\par Read the three panels as alternative recipes for the same delivery. The left tree breaks the target down into smaller parts. The middle chain is the approach from the previous slide. The right tree constructs both branches and chooses the amounts to combine with the cost of the input fluid in mind. A recipe using more mixes can still win if it saves expensive sample. Leftovers can change the preferred recipe when further deliveries remain.\par\medskip\textbf{IF ASKED}\par Does a split tree guarantee feasibility on arbitrary chips? Its operations and storage needs must pass the same legality checks as every other candidate.}
 \end{frame}
 
@@ -61,29 +84,16 @@
 \node[sample,small drop](s) at (0,0){};\node[half,small drop](m) at (1.5,0){};\draw[patharrow](s)--(m);\node[below=3pt of m,font=\small,text=coral]{early mix};
 \foreach \y/\target in {.6/A,-.6/B}{\node[quarter,small drop](t) at (3.1,\y){};\draw[keyarrow](m)--(t);\node[right=3pt of t]{Target \target};}
 \end{tikzpicture}\par\medskip{\small One sample draw serves both targets.}}
-\end{columns}\par\bigskip
-The planner prices only the recipes for the next delivery, so it never proposes the shared droplet. Search tries it, lets the planner finish, and compares totals, like a chess player playing out a move first.
-\Take{Charge the early mix to the whole plan; keep it only when later savings pay for it.}
+\end{columns}\medskip
+\textbf{Game analogy}\quad Move = one operation\quad Play out = planner finishes\quad Score = total cost
+\par\smallskip The early mix pays for itself only if it lowers the cost of the completed assay.
+\methodmap{2}
 \note{\textbf{WHAT TO SAY}\par The left plan uses an available recipe for the next target. The right plan makes a mixture that no current recipe has requested. That move costs something immediately. Like looking ahead in chess, the point is to compare the endings. The planner supplies all the remaining deliveries on each branch, so search can compare actual totals. A branch with the extra mix is useful only if the resulting complete plan costs less.\par\medskip\textbf{IF ASKED}\par What if the early mix occupies too much space? The simulator checks storage after each operation, and an infeasible completion cannot replace the best plan.}
 \end{frame}
 
 \begin{frame}[t]
-\heading{Method · Search}{How would you judge a move before playing it?}
-\centering\begin{tabularx}{.94\linewidth}{@{}p{4.25cm}X@{}}\toprule
-\tikz[baseline=-2pt,x=2pt,y=2pt]{\foreach \x in {0,...,3}\foreach \y in {0,...,3}{\pgfmathtruncatemacro{\shade}{mod(\x+\y,2)*65+10}\fill[navy!\shade](\x,\y) rectangle ++(1,1);}}\quad\textbf{In a game} & \textbf{In our search}\\\midrule
-Position & Droplets on the chip and deliveries still owed.\\
-Move & Make a mix, deliver a portion or discard a droplet.\\
-Play out the position & Ask the planner to finish every remaining delivery.\\
-Win or loss & Compare the total cost of the finished plans.\\
-\rowcolor{tealtint}Where the analogy differs & We replay the actual plan and calculate its cost exactly.\\\bottomrule
-\end{tabularx}
-\par\medskip{\small\color{grey}The planner supplies a feasible ending. Replay gives search its exact cost.}
-\note{\textbf{WHAT TO SAY}\par Imagine choosing between two opening moves. Give each the same opportunity to play out. Here the planner supplies a concrete ending, including the fluid consumed by the first move. The simulator can score that ending directly.\par\medskip\textbf{IF ASKED}\par Does an exact score guarantee the cheapest possible ending? It gives the cost of this particular feasible continuation. Another continuation can be cheaper.}
-\end{frame}
-
-\begin{frame}[t]
 % Report chapters 1--3.
-\heading{Method · Search}{Each trial tests a move against a finished plan}
+\heading{Method · Search}{One trial: pick, try, finish, score}
 % EXEMPLAR (Claude): hero figure (left, about 60%) + step list that highlights the current step.
 \begin{columns}[c,onlytextwidth]
 \column{.63\linewidth}{\begin{tikzpicture}[x=.9cm,y=1.5cm,
@@ -105,8 +115,28 @@ Win or loss & Compare the total cost of the finished plans.\\
 \StepItem{1}{Pick a branch}{Balance low-cost branches with rarely tried moves.}
 \StepItem{2}{Try one legal move}{Mix, deliver or discard within chip limits.}
 \StepItem{3}{Let the planner finish}{It completes every remaining delivery from the new droplets.}
-\StepItem{4}{Score and remember}{Pass the cost back up the path and keep the cheapest finished plan.}
+\StepItem{4}{Score and remember}{Back up the cost. After up to 256 trials, commit the most-tried move.}
 \end{columns}
 
+\methodmap{2}
 \note{\textbf{WHAT TO SAY}\par Begin at the current chip state. Select a promising branch while giving rarely tried moves a chance. Extend the branch by one legal operation. Follow the dashed line as the planner completes the rest of the assay. Finally, use the whole plan cost to update the moves on the visited path. The best complete plan survives even if the next search decision follows a different branch. Repeat while time and deliveries remain.\par\medskip\textbf{IF ASKED}\par Does committing to a branch discard a cheaper answer? The algorithm separately retains the best feasible complete plan seen so far.}
+\end{frame}
+
+\begin{frame}[t]
+% D-79, D-83; E-91; illustrative visit counts and scores
+\heading{Method · Search}{How the tree chooses its next move}
+\begin{columns}[c,onlytextwidth]\column{.55\linewidth}
+\begin{tikzpicture}[x=1cm,y=1cm]
+\node[stage](r) at (0,0){State};
+\foreach \y/\n/\q/\name in {1.5/8/.82/A,0/3/.61/B,-1.5/1/.48/C}{
+\node[stage](\name) at (5,\y){Move \name};\draw[patharrow](r)--node[fill=white,sloped,above,font=\small]{n=\n, Q=\q}(\name);}
+\draw[teal,thick](A.east)--++(.65,.3) (A.east)--++(.65,-.3);
+\end{tikzpicture}\par{\small\color{grey}Illustration after 12 trials. A retains its subtree.}
+\column{.41\linewidth}\StepItem{1}{Compare scores}{Higher average scores favour moves whose finished plans cost less.}
+\StepItem{2}{Explore}{A bonus gives rarely tried moves a chance. It shrinks as visits accumulate.}
+\StepItem{3}{Commit}{Choose the most visited move and keep its descendants.}
+\end{columns}
+{\small Selection score: $Q+(1.5/b)\sqrt{1+N}/(1+n)$, with equal preference across $b$ legal moves.}
+\methodmap{2}
+\note{\textbf{WHAT TO SAY}\par Read the visit count and mean score on each edge. The totals here are illustrative. A received most visits, but B and C were also explored. The selection score combines a running average with an exploration bonus. When choosing a move to commit, the search uses the visit count.\par\medskip\textbf{IF ASKED}\par N is total sibling visits, n counts this move and b is the number of legal moves. The exploration constant is 1.5. A score describes the observed completions and is not an optimality certificate.}
 \end{frame}

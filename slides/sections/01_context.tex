@@ -1,10 +1,22 @@
+\begin{frame}[t]
+% E-91, E-36, E-51
+\heading{Overview}{The project in one slide}
+\begin{columns}[T,onlytextwidth]\column{.48\linewidth}
+\Panel{grey}{}{The problem}{Several target mixtures and repeated deliveries must share scarce sample and a few storage slots.}
+\Panel{teal}{}{What we built}{A planner finishes recipes. Tree search tries early mixes. An exact simulator checks every operation.}
+\column{.48\linewidth}
+\Panel{teal}{}{What we found}{We planned all 4,075 problems and reduced cost against 12 of 16 methods on their own objectives.}
+\Panel{grey}{}{What learning taught us}{A network learned simple dilutions. Its guidance gave no consistent advantage at equal search time.}\end{columns}\planstrip
+\note{\textbf{WHAT TO SAY}\par The practical question is which droplets to prepare before loading the chip. Preparing targets together lets one intermediate supply several deliveries. Our search estimates the value of a mix by completing the remaining deliveries and measuring the total cost.\par\medskip\textbf{IF ASKED}\par The twelve comparisons met the paired reduction criterion. Three comparisons were mixed and one had too few pairs.}
+\end{frame}
+
 \Divider{01}{Problem}{What has to be prepared, and why no published method covers it.}
 
 \begin{frame}[t]
 % Report chapters 1--3.
-\heading{Introduction}{MEDA mixes unequal volumes and keeps the rest}
+\heading{Introduction}{MEDA programs a lab on a grid of electrodes}
 \begin{columns}[c,onlytextwidth]\column{.625\linewidth}\centering
-\begin{tikzpicture}[x=.61cm,y=.61cm]
+\begin{tikzpicture}[x=.52cm,y=.52cm]
 \foreach \x in {0,...,12}\foreach \y in {0,...,7}{\filldraw[fill=card,draw=white] (\x,\y) rectangle ++(.96,.96);}
 \filldraw[fill=teal!27,draw=teal,thick] (2.1,5.8) circle(.88);
 \filldraw[fill=teal!58,draw=teal,thick] (5.7,2.5) circle(1.85);
@@ -16,10 +28,13 @@
 \node[below,font=\small] at (10.45,-.35){Portion};
 \end{tikzpicture}
 \column{.35\linewidth}
-\StepItem{1}{Droplet size}{A larger group of electrodes holds a larger volume.}
-\StepItem{2}{Unequal inputs}{A mix can take one part from one droplet and three from another.}
-\StepItem{3}{Keep the rest}{Withdraw a portion. The remainder keeps its concentration and can supply another mix.}\end{columns}
-\note{\textbf{WHAT TO SAY}\par Read the schematic from left to right. The small squares are electrodes, and differently sized groups can act on droplets with different volumes. In the preparation model we can choose unequal amounts from the two sources of a mix. If a source contains more than we need, the remaining droplet stays available at the same concentration. That last detail gives the planner an opportunity to reuse material.\par\medskip\textbf{IF ASKED}\par Can a droplet be arbitrarily large? The instance sets a maximum mixing volume and other chip limits.}
+\StepItem{1}{Droplet size}{More active electrodes hold a larger droplet.}
+\StepItem{2}{Unequal inputs}{Three units of half-strength sample plus two of buffer give 3/10 strength in one mix.}
+\StepItem{3}{Keep the rest}{A partial withdrawal leaves the rest available.}\end{columns}
+{\small\color{grey}$\downarrow$ Dispense\quad $\rightarrow$ Move\quad $\searrow\!\swarrow$ Mix\quad $\swarrow\!\searrow$ Split\quad $\odot$ Detect}\par
+{\small Equal halves give strengths such as 1/2, 1/4 and 3/8. Unequal inputs can reach 3/10 exactly.}
+% E-9--E-11; 3:2 here starts from half strength.
+\note{\textbf{WHAT TO SAY}\par MEDA stands for micro-electrode-dot array. Read the schematic from left to right. The small squares are electrodes, and differently sized groups can act on droplets with different volumes. In the preparation model we can choose unequal amounts from the two sources of a mix. If a source contains more than we need, the remaining droplet stays available at the same concentration. That last detail gives the planner an opportunity to reuse material.\par\medskip\textbf{IF ASKED}\par Can a droplet be arbitrarily large? The instance sets a maximum mixing volume and other chip limits.}
 \end{frame}
 
 \begin{frame}[t]
@@ -38,8 +53,6 @@
 \note{\textbf{WHAT TO SAY}\par The highlighted stage produces a mixing graph. Its edges describe the amount of fluid passed from an earlier operation to a later one. The later stages use that information to decide where and when to execute the operations. We choose the recipe offline, so a few more planning trials do not make loaded droplets wait. That distinction matters when we later compare a quick recipe with a more carefully searched one.\par\medskip\textbf{IF ASKED}\par Which stages are evaluated here? The experiments evaluate sample-preparation planning and replay of the resulting graphs.}
 \end{frame}
 
-
-
 \begin{frame}[t]
 % Report chapters 1--3.
 \heading{The problem · Worked example}{A leftover droplet can make the next delivery}
@@ -54,30 +67,32 @@
 \draw[grey,dashed](6.25,-1.2)--(6.25,1.4);\node[above,font=\small] at(7.75,1){Off chip};
 \end{tikzpicture}
 \par\column{.35\linewidth}
-\StepItem{1}{Mix sample and buffer}{Equal volumes make enough half-strength sample for both deliveries.}
+\StepItem{1}{Mix sample and buffer}{One sample unit and one buffer unit make enough half-strength mixture for both deliveries.}
 \StepItem{2}{Deliver a portion}{Deliver one unit. The other stays on the chip and occupies a storage slot.}
-\StepItem{3}{Dilute the remainder}{Mix the retained unit with buffer and deliver a quarter-strength portion.}\end{columns}
+\StepItem{3}{Dilute the remainder}{Add buffer to the remainder for quarter strength. Reuse saves a second fresh sample unit.}\end{columns}
 \note{\textbf{WHAT TO SAY}\par Begin with pure sample and buffer. First, draw equal amounts and mix them. Next, deliver part of that half-strength droplet to the first target. Keep the rest and remember that keeping it occupies a storage slot. The last mix adds buffer to the remainder to produce quarter strength. The second delivery can now be supplied without making another fresh draw of sample.\par\medskip\textbf{IF ASKED}\par What happens to any extra quarter-strength volume? It can supply later demand or count toward unused or discarded volume.}
 \end{frame}
 
 \begin{frame}[t]
-% Report chapters 1--3.
-\heading{The problem}{Inputs in, a checked mixing graph out}
-\begin{center}\begin{tikzpicture}[input/.style={stage,text width=4cm,align=left},x=1.18cm,y=1.25cm]
-\node[active](p) at (0,0){Planner + search};
-\node[input](f) at (-4.75,1.05){\textbf{Available fluids}\\Reservoirs and unit prices};
-\node[input](d) at (-4.75,-1.05){\textbf{Requested deliveries}\\Mixtures, volumes, copies and tolerance};
-\node[input](l) at (4.75,1.05){\textbf{Physical limits}\\Mix volume, storage and partial withdrawals};
-\node[input](o) at (4.75,-1.05){\textbf{Cost priorities}\\Prices for fluid, mixes and waste};
-\foreach \n in {f,d,l,o}{\draw[patharrow](\n)--(p);}
-\end{tikzpicture}\end{center}
-\Take{The output tells us what to mix, how much to take and which droplet to deliver.}
-\note{\textbf{WHAT TO SAY}\par A target is more than a concentration. We also need its delivery volume and how often it must be delivered. The same volume divided into several deliveries can have different storage implications. The chip specifies which operations can be performed. Costs tell us how to compare feasible plans. The simulator replays the chosen mixing graph and checks material transfers, target fulfillment, and the number of live droplets after every operation.\par\medskip\textbf{IF ASKED}\par How do I change the plan for a different assay? Supply the new targets, chip constraints and cost profile to the same method.}
+% E-91; E-9--E-11; benchmarks/test_s5_v1.json
+\heading{Problem · Benchmark}{Nine targets can require 27 droplet deliveries}
+\begin{columns}[c,onlytextwidth]\column{.52\linewidth}
+\textbf{One six-fluid benchmark instance}\par
+\begin{tikzpicture}
+\input{figs/target-cards}
+\end{tikzpicture}
+\par{\small Segments show six fluid fractions. No published comparator accepted this instance.}
+\par\smallskip\textbf{Chip limits}\par 9 units per mix · 7 storage slots · 584 steps
+\column{.44\linewidth}
+\Stat{200–800}{Legal moves per step}{Observed in the learning experiments.}
+\medskip\Stat{2 of 1,200}{Dilutions solved by random play}{Keeping a droplet for later consumes a slot now.}
+\end{columns}
+\note{\textbf{WHAT TO SAY}\par Read each bar as one target composition. The nine counts add to twenty-seven deliveries. A plan must respect its storage limit between deliveries. None of the published implementations accepted this benchmark instance. The figures on the right come from separate dilution experiments.\par\medskip\textbf{IF ASKED}\par The instance identifier is test\_s5-096. It illustrates scale. Its scores are outside this comparison.}
 \end{frame}
 
 \begin{frame}[t]
 % Report chapters 1--3.
-\heading{The gap}{No published method covers all five needs}
+\heading{The gap}{Sixteen methods cover different requirements}
 {\renewcommand{\arraystretch}{1.45}\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lccccc@{}}\toprule
 &Unequal&Multiple&Multiple&Repeat&Storage\\
 &inputs&fluids&targets&demand&limit\\\midrule
@@ -86,16 +101,23 @@ Robust aliquot &\okmark{}&--&\okmark{}&\okmark{}&--\\
 MTMD &--&\okmark{}&\okmark{}&\okmark{}&--\\
 DDMT &--&--&\okmark{}&\okmark{}&\okmark{}\\
 \rowcolor{tealtint}This method &\okmark{}&\okmark{}&\okmark{}&\okmark{}&\okmark{}\\\bottomrule\end{tabular*}}
-\par\medskip{\small\color{grey}A check marks a requirement the formulation models. Multiple fluids means more than sample and buffer.}
+\par\medskip{\small\color{grey}Representative families. Each fixes at least one choice: mixing ratio, fluids, targets, demand or storage.}
 \note{\textbf{WHAT TO SAY}\par This is a capability map of representative published formulations. Read across one row. e-MRCM and MTWM can prepare several multireagent targets using unequal volumes. DDMT handles repeated demand and storage limits on equal-volume dilutions. These are useful capabilities. The gap appears when all the requirements occur together. Chapter two of the report gives the source papers for each row and explains what is counted as a storage bound.\par\medskip\textbf{IF ASKED}\par Does a dash mean the method never solves a similar instance? It means the formulation does not explicitly model the indicated requirement.\par\medskip\textbf{BE CAREFUL}\par Limit the scope claim to the reviewed formulations.}
 \end{frame}
 
 \begin{frame}[t]
-% Report chapters 1--3.
-\heading{Aim and contributions}{One method, built and checked end to end}
-\begin{columns}[T,onlytextwidth]\column{0.485\linewidth}\Panel{teal}{1}{General preparation}{The same algorithm handles simple dilutions and repeated deliveries of complex mixtures by changing its inputs.}
-\column{0.485\linewidth}\Panel{teal}{2}{Search over recipes}{Try an early mix, then let the planner complete every delivery. Compare the costs of finished plans.}\end{columns}\medskip\begin{columns}[T,onlytextwidth]\column{0.485\linewidth}\Panel{teal}{3}{Learning experiments}{Test which decisions a network can learn and whether its guidance helps at equal computing time.}
-\column{0.485\linewidth}\Panel{teal}{4}{Common comparison}{Reimplement published methods and replay their plans with the same exact simulator and cost accounting.}\end{columns}
-\planstrip
-\note{\textbf{WHAT TO SAY}\par Our main contribution is the combination of search and the completion planner. One proposes early operations and the other makes their eventual costs measurable. A second part of the project investigated whether learning could help choose those moves. For evaluation, we reconstructed published methods and used the same engine to check both their plans and ours. That helps separate a real saving in material from a difference in counting conventions.\par\medskip\textbf{IF ASKED}\par What is the output that another stage would consume? A validated directed acyclic graph with volumes on its edges.}
+% E-85, E-86, E-91; report Ch. 4.
+\heading{The problem}{One method takes the assay and chip limits as inputs}
+\begin{center}\begin{tikzpicture}[input/.style={stage,text width=4cm,align=left},x=1.18cm,y=1.25cm]
+\node[active](p) at (0,0){Planner + search};
+\node[stage,font=\small] (g) at (0,-1.36){Checked mixing graph};
+\draw[patharrow](p)--(g);
+\node[input](f) at (-4.75,1.05){\textbf{Available fluids}\\2–6 fluids. Unit prices: sample 64, reagent 8, buffer 1.};
+\node[input](d) at (-4.75,-1.05){\textbf{Requested deliveries}\\1–10 targets, 1–4 copies each. Exact or within 1/200 or 1/1000.};
+\node[input](l) at (4.75,1.05){\textbf{Physical limits}\\Mix up to 3–10 units (2 for equal mixing). Storage: 2–16 slots or a loose limit of 32.};
+\node[input](o) at (4.75,-1.05){\textbf{Cost priorities}\\Mix and waste unit: 1 each. Choose fluid, steps or waste first.};
+\foreach \n in {f,d,l,o}{\draw[patharrow](\n)--(p);}
+\end{tikzpicture}\end{center}
+\Take{Output: a checked mixing graph showing which fluids and volumes each delivery needs.}
+\note{\textbf{WHAT TO SAY}\par A target is more than a concentration. We also need its delivery volume and how often it must be delivered. The same volume divided into several deliveries can have different storage implications. The chip specifies which operations can be performed. Costs tell us how to compare feasible plans. The simulator replays the chosen mixing graph and checks material transfers, target fulfillment, and the number of live droplets after every operation.\par\medskip\textbf{IF ASKED}\par How do I change the plan for a different assay? Supply the new targets, chip constraints and cost profile to the same method.}
 \end{frame}
