@@ -5286,6 +5286,24 @@ independent reference (oracle, optimum, bound, validator) catches it.**
   (4) Two recoveries in one second overwrote the first backup; backups are now created
   exclusively with a counter. Lesson: a status or default that hides a failure needs a test
   that injects that failure. SPEC 0.67; `tests/analysis/test_stage_ab.py` (23).
+- **F-22 (2026-12-20) Three runner gaps in the F-21 fixes, found in review of `0d99f22`.**
+  The teammate's follow-up probes (PR #5) found three; none touches a recorded result (no
+  run since D-113). (1) RE6: deciding `no_start` before the search (F-21 item 3) ran the
+  planner on the root once more, outside the search's timer: every M paid an extra planner
+  call that the recorded search time did not show. Now the search runs directly and `no_start` is taken
+  from its own refusal, recognised by the function that raised it
+  (`_Run._plan_length_cap`), not by message text; one root planner call, counted by test.
+  A dedicated exception in `meda.solvers.search` would be plainer; left to the teammate since
+  it changes PR #2. (2) Records were checked only for their producers: an RE6 row with a
+  missing or misspelled status, or `impossible` without a reason, counted as done, and a
+  producer with a cost but no DAG counted as complete. Now `check_record` checks status,
+  reason, method status against cost, and a DAG per plan, on write (refused) and on restart
+  (malformed stops the run, file untouched; incomplete runs again). (3) RE5 methods were
+  resolved in each worker and `scripts/` was pushed onto `sys.path` on every call. Now `main`
+  resolves them once and passes the list; the path is added at most once. The probes' three
+  failures on `0d99f22` pass; the seven new tests all fail on `0d99f22`. SPEC 0.68;
+  `tests/analysis/test_stage_ab.py` (33).
+
 - **Ops lessons (not for the paper):** Python stdout buffering hid a 10 h background check;
   pytest thrashed at 1,144% CPU without `OMP_NUM_THREADS=1`; parallel checks on the Mac
   overheated it (heavy jobs now run only on the workstation).

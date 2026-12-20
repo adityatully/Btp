@@ -1,6 +1,15 @@
 # MEDA Design Automation — Codebase Specification
 
-Version 0.67 · 2026-12-20
+Version 0.68 · 2026-12-20
+
+Changes in 0.68 (second review of 0.67, F-22): `scripts/stage_ab.py` (12.3) checks every
+record on write and on restart: an RE6 record needs a known status (`run`, `impossible`,
+`unsupported`), a reason when it skips the methods, and method statuses that agree with their
+costs; every producer with a plan needs its DAG. A malformed record (one this runner never
+writes) stops a restart and is refused on write; an incomplete one (a producer or a DAG
+missing) is run again. RE6's `no_start` is read from the search's own refusal, so the root is
+planned once, inside the timed search. `main` resolves RE5's methods once and passes the list
+on; `scripts/` joins the import path at most once. Scripts only; no library change.
 
 Changes in 0.67 (review of 0.66, F-21): `scripts/stage_ab.py` (12.3) resolves RE5's methods
 once (left out = `all` = every published method; an unknown name stops the run before any
@@ -2394,7 +2403,7 @@ vs number of targets; each producer has a fixed colour across all figures).
   each scaling axis.
 - For the agent goal (1.5), report gap and success rate as curves against each input axis of
   1.3, marking where the trained range ends.
-- Stage A (chip-free sample preparation, 0.65-0.67, D-110, D-113, F-21): `scripts/stage_ab.py exp=RE1..RE6`. Every
+- Stage A (chip-free sample preparation, 0.65-0.68, D-110, D-113, F-21, F-22): `scripts/stage_ab.py exp=RE1..RE6`. Every
   plan is replayed and its DAG validated before it counts; each record holds the problem as
   run (chip-free, or under its limits for the comparisons), the DAGs, exact costs and the
   commit (`+dirty` if uncommitted) and the run's identity (commit, sets, limit, costs and the
@@ -2407,11 +2416,15 @@ vs number of targets; each producer has a fixed colour across all figures).
   incomplete problems and an unfinished last line are run again after the file is copied to
   `<out>.bak-<time>`; duplicate, conflicting or unreadable records stop the run. Only `workers`
   may change between restarts; a record must hold every expected producer (0.67; one that did
-  not apply is present). RE5's methods are resolved once, `all` and left out alike. RE6
+  not apply is present) and a DAG for every plan (0.68). Records are checked on write and on
+  restart (0.68): a malformed one (unknown or missing RE6 status, a skipped M without its
+  reason, a method status that contradicts its cost) stops the run, an incomplete one is run
+  again. RE5's methods are resolved once in `main`, `all` and left out alike. RE6
   statuses: a mixer size is `impossible` only when proved (a target no pure stock satisfies
   within its tolerance, with a droplet larger than M), `unsupported` when the problem cannot
   be posed, else `run`, with each method's own `ok` / `no_plan` / `no_start` (only when the
-  plan-length cap cannot be sized; any other error stops the run) / `timeout`; its summary
+  search itself refuses because its plan-length cap cannot be sized, told by where the error
+  was raised; the root is planned once; any other error stops the run) / `timeout`; its summary
   pairs costs only on matched successes.
   Gaps are `(cost - L) / L` against exact search's proved bound `L` (the optimum where proved).
   A plan below a proved bound, or a fresh optimum that differs from a stored one, stops the run
