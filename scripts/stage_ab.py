@@ -82,10 +82,10 @@ from meda.core.rules import IllegalActionError, replay
 from meda.core.state import PrepState
 from meda.generators.benchmark_io import BenchmarkSet
 from meda.solvers.base import SolveBudget, without_discards
-from meda.solvers.baselines.share import finish_from, share_plan
+from meda.solvers.baselines.share import share_plan
 from meda.solvers.exact_search import ExactSearch, SearchStats, fluid_bound_heuristic
 from meda.solvers.fallback import cheapest_construction
-from meda.solvers.search import METHOD_V3, SearchSettings, SearchSolver
+from meda.solvers.search import METHOD_V3, SearchSettings, SearchSolver, _Run
 
 ROOT = Path(__file__).resolve().parents[1]
 RE1_SETS = ("val_s3_v2", "val_s4_v2", "val_s5_v2", "heldout_combo_v2", "val_emrcm_v1")
@@ -351,11 +351,22 @@ def re4(inst: Instance, known: str | None = None) -> list[dict[str, Any]]:
     ]
 
 
+SCRIPTS = str(ROOT / "scripts")
+
+
+def _scripts_importable() -> None:
+    """Make `scripts/` importable (`bench`, `headroom_share`), adding it to `sys.path` once:
+    repeated calls leave the import path as it is."""
+    if SCRIPTS not in sys.path:
+        sys.path.insert(0, SCRIPTS)
+
+
 def published_methods(opts: dict[str, str]) -> list[str]:
     """RE5's published methods: every one in `bench.PUBLISHED` when `methods` is left out or
     is `all`, else the names given, in `bench.PUBLISHED`'s order. An unknown name raises, so
-    a typo stops the run before anything is written."""
-    sys.path.insert(0, str(ROOT / "scripts"))
+    a typo stops the run before anything is written. `main` resolves the list once and passes
+    it on explicitly, so execution, identity and validation use the same names."""
+    _scripts_importable()
     import bench
 
     known = list(bench.PUBLISHED)
@@ -370,7 +381,7 @@ def published_methods(opts: dict[str, str]) -> list[str]:
 
 
 def re5(inst: Instance) -> list[dict[str, Any]]:
-    sys.path.insert(0, str(ROOT / "scripts"))
+    _scripts_importable()
     import bench
     from meda.solvers.baselines.paper_graph import NotApplicable, emit
 
@@ -417,31 +428,33 @@ def _impossible(inst: Instance, m: int) -> str | None:
     return None
 
 
-def _no_start(problem: Instance, settings: SearchSettings) -> str | None:
-    """Why the search cannot start, if it cannot: the one case `SearchSolver` refuses, checked
-    here before it runs (no step limit, no `max_plan_length`, and neither the planner nor a
-    construction gives a plan to size the plan-length cap from)."""
-    if problem.step_limit is not None or settings.max_plan_length is not None:
-        return None
-    w = NOW["weights"]
-    if finish_from(PrepState.initial(problem), problem, w) is not None:
-        return None
-    if cheapest_construction(problem, w) is not None:
-        return None
-    return "no step limit, and neither the planner nor a construction makes a plan to size the "\
-        "search's plan-length cap from"  # fmt: skip
+def _refused_to_start(e: ValueError) -> bool:
+    """True when `e` is `SearchSolver`'s one refusal to start: a plain `ValueError` raised in
+    `_Run._plan_length_cap` itself (no step limit, no `max_plan_length`, and neither the
+    planner nor a construction gives a plan to size the cap from). Told apart by where it was
+    raised, so the search's own root initialization is not repeated here (no extra, untimed
+    planner call) and no message text is matched. A dedicated exception class in
+    `meda.solvers.search` would say the same more plainly; that is a change to PR #2."""
+    if type(e) is not ValueError:
+        return False
+    tb = e.__traceback__
+    while tb is not None and tb.tb_next is not None:
+        tb = tb.tb_next
+    return tb is not None and tb.tb_frame.f_code is _Run._plan_length_cap.__code__
 
 
 def _search_status(problem: Instance) -> tuple[dict[str, Any], dict[str, Any] | None]:
     """Our method's stats and graph with a `status`: `ok` (a validated plan), `timeout` (the
-    CPU cap stopped it without a plan), `no_plan` (it ended without one) or `no_start` (no
-    plan to size its plan-length cap from: `_no_start`). Nothing else is caught: invalid
-    settings or an invalid graph stop the run (rule 9)."""
+    CPU cap stopped it without a plan), `no_plan` (it ended without one) or `no_start` (the
+    search refused to start: `_refused_to_start`). Nothing else is caught: invalid settings or
+    an invalid graph stop the run (rule 9)."""
     settings = search_settings()  # invalid settings raise here, never become a status
-    reason = _no_start(problem, settings)
-    if reason is not None:
-        return {"cost": None, "status": "no_start", "reason": reason}, None
-    found = run_search(problem, settings)
+    try:
+        found = run_search(problem, settings)
+    except ValueError as e:
+        if not _refused_to_start(e):
+            raise
+        return {"cost": None, "status": "no_start", "reason": str(e)[:300]}, None
     st = found["stats"]
     if st["cost"] is not None:
         st["status"] = "ok"
@@ -506,7 +519,7 @@ def problems(exp: str, sets: list[str], limit: int | None) -> list[dict[str, Any
     out: list[dict[str, Any]] = []
     for name in sets:
         if name == "e2":
-            sys.path.insert(0, str(ROOT / "scripts"))
+            _scripts_importable()
             import headroom_share as hs
 
             recs = [json.loads(x) for x in (ROOT / "notes/headroom/records.jsonl").open()]
@@ -608,8 +621,46 @@ def expected_producers(exp: str, opts: dict[str, str], r: dict[str, Any]) -> set
     return {"share"} | search if r.get("status") == "run" else set()  # RE6
 
 
-def _complete(exp: str, opts: dict[str, str], r: dict[str, Any]) -> bool:
-    return expected_producers(exp, opts, r) <= set(r.get("producers", {}))
+RE6_STATUSES = {"run", "impossible", "unsupported"}
+"""RE6 record statuses; only `impossible` and `unsupported` skip the methods, with a reason."""
+RE6_METHOD_STATUSES = {
+    "share": {"ok", "no_plan"},
+    "search": {"ok", "no_plan", "no_start", "timeout"},
+}
+
+
+def check_record(exp: str, opts: dict[str, str], r: dict[str, Any]) -> tuple[list[str], list[str]]:
+    """(malformed, incomplete): what is wrong with record `r`. Malformed is what this runner
+    never writes (an unknown or missing status, a skipped M without its reason, a status that
+    contradicts the cost); incomplete is what a cut-short run leaves (an expected producer
+    missing, a successful plan without its graph). A producer that ran and failed, timed out
+    without a plan or did not apply is present and complete: its stats say so."""
+    bad: list[str] = []
+    missing: list[str] = []
+    producers = r.get("producers")
+    if not isinstance(producers, dict):
+        return ["no producers field"], []
+    if exp == "RE6":
+        status = r.get("status")
+        if status not in RE6_STATUSES:
+            bad.append(f"RE6 status {status!r} is not one of {sorted(RE6_STATUSES)}")
+        elif status != "run" and not r.get("reason"):
+            bad.append(f"RE6 status {status!r} without a reason")
+        for name, allowed in RE6_METHOD_STATUSES.items():
+            st = producers.get(name)
+            if st is None:
+                continue
+            if st.get("status") not in allowed:
+                bad.append(f"{name} status {st.get('status')!r} is not one of {sorted(allowed)}")
+            elif (st["status"] == "ok") != (st.get("cost") is not None):
+                bad.append(f"{name} status {st['status']!r} with cost {st.get('cost')!r}")
+    for name in sorted(expected_producers(exp, opts, r) - set(producers)):
+        missing.append(f"producer {name} missing")
+    dags = r.get("dags") or {}
+    for name, st in sorted(producers.items()):
+        if isinstance(st, dict) and st.get("cost") is not None and not dags.get(name):
+            missing.append(f"producer {name} has a plan but no graph")
+    return bad, missing
 
 
 def run_identity(
@@ -693,7 +744,14 @@ def resume(path: Path, identity: dict[str, Any], opts: dict[str, str]) -> set[tu
         if not have <= want:
             raise ValueError(f"{path}: problem {key} has rows {sorted(map(str, have - want))} "
                              f"that this run does not make")  # fmt: skip
-    lacking = {(r["set"], r["id"]) for r in recs if not _complete(identity["exp"], opts, r)}
+    lacking = set()
+    for r in recs:
+        bad, missing = check_record(identity["exp"], opts, r)
+        if bad:  # never written by this runner: stop, leave the file as it is
+            raise ValueError(f"{path}: malformed record {(r['set'], r['id'], *_row(r))}: "
+                             f"{'; '.join(bad)}")  # fmt: skip
+        if missing:  # what a cut-short run leaves: run the problem again
+            lacking.add((r["set"], r["id"]))
     done = {key for key, have in rows.items() if have == want and key not in lacking}
     partial = sorted(key for key in rows if key not in done)
     if partial or tail is not None:
@@ -958,6 +1016,8 @@ def main(argv: list[str]) -> None:
     limit = int(args["limit"]) if "limit" in args else None
     costs = args.get("costs", "geometric")
     opts = {k: v for k, v in args.items() if k in OPTIONS}
+    if exp == "RE5":  # resolved once here: workers, identity and checks all see this list
+        opts["methods"] = ",".join(published_methods(opts))
     out = Path(args.get("out", f"outputs/stage_ab/{exp.lower()}.jsonl"))
     out.parent.mkdir(parents=True, exist_ok=True)
     identity = run_identity(exp, sets, limit, costs, opts)
@@ -977,7 +1037,7 @@ def write_problem(
     out: Path, recs: list[dict[str, Any]], exp: str, opts: dict[str, str], stamp: dict[str, Any]
 ) -> None:
     """Append one problem's records in a single write, after checking that they are exactly
-    the expected rows, each with every expected producer. A crash mid-write leaves an
+    the expected rows, each a valid, complete record (`check_record`). A crash mid-write leaves an
     unfinished last line or a problem with rows missing, which `resume` finds and runs again."""
     want = expected_rows(exp, opts)
     rows = [_row(r) for r in recs]
@@ -987,10 +1047,10 @@ def write_problem(
             f"expected {sorted(map(str, want))}"
         )
     for r in recs:
-        missing = expected_producers(exp, opts, r) - set(r.get("producers", {}))
-        if missing:
+        bad, missing = check_record(exp, opts, r)
+        if bad or missing:
             raise RuntimeError(
-                f"instance '{r['id']}': row {_row(r)} lacks producers {sorted(missing)}"
+                f"instance '{r['id']}': row {_row(r)} not written: {'; '.join(bad + missing)}"
             )
     text = "".join(json.dumps({**r, **stamp}) + "\n" for r in recs)
     with out.open("a") as fh:

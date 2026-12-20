@@ -299,7 +299,15 @@ def re2_row(pid: str, budget: str, mode: str, identity: dict[str, Any]) -> dict[
     st = {"cost": 100.0 if mode == "limits" else 90.0, "signature": mode, "leaves": 9,
           "seconds": 1.0, "capped": False, "cap_hits": 0}  # fmt: skip
     return {"exp": "RE2", "set": "fixture", "id": pid, "budget": budget, "mode": mode,
-            "producers": {"search": st}, "commit": "abc1234", "run": identity}  # fmt: skip
+            "producers": {"search": st}, "dags": {"search": {"graph": mode}},
+            "commit": "abc1234", "run": identity}  # fmt: skip
+
+
+# RE6 methods that ran and failed: present and complete
+RE6_FAILED = {
+    "share": {"cost": None, "status": "no_plan"},
+    "search": {"cost": None, "status": "no_start", "reason": "fixture"},
+}
 
 
 def write(path: Path, rows: list[dict[str, Any]], tail: str = "") -> str:
@@ -338,8 +346,8 @@ def test_resume_checks_every_budget_and_every_m(tmp_path: Path, fixed_commit: No
     assert AB.resume(out, run, {}) == set()  # the sims pair is missing
     six = dict(AB.run_identity("RE6", ["fixture"], None, "geometric", {"ms": "2,3,8"}))
     rows = [{"exp": "RE6", "set": "fixture", "id": "case-01", "mode": "free", "M": m,
-             "status": "impossible" if m < 3 else "run", "run": six,
-             "producers": {} if m < 3 else {"share": {}, "search": {}}}
+             "status": "impossible" if m < 3 else "run", "run": six, "reason": "fixture",
+             "producers": {} if m < 3 else RE6_FAILED}
             for m in (2, 3)]  # fmt: skip
     out6 = tmp_path / "re6.jsonl"
     write(out6, rows)
@@ -403,7 +411,7 @@ def test_write_problem_refuses_a_wrong_group(tmp_path: Path) -> None:
     with pytest.raises(RuntimeError, match="expected"):
         AB.write_problem(out, [{"id": "x", "budget": "cpu", "mode": "limits"}], "RE2", cpu, {})
     rows = [{"id": "x", "budget": "cpu", "mode": m, "producers": {}} for m in ("limits", "free")]
-    with pytest.raises(RuntimeError, match="lacks producers"):
+    with pytest.raises(RuntimeError, match="producer search missing"):
         AB.write_problem(out, rows, "RE2", cpu, {})
     assert not out.exists()
 
@@ -539,3 +547,101 @@ def test_two_recoveries_in_one_second_keep_both_backups(
         assert AB.resume(out, run, {"budget": "cpu"}) == set()
     backups = {p.read_text() for p in tmp_path.glob("re2.jsonl.bak-*")}
     assert backups == originals
+
+
+# --------------------------------------------------------------------------- review of 0d99f22
+
+
+def test_published_methods_resolve_once_and_keep_the_path_stable() -> None:
+    default = AB.published_methods({})
+    assert len(set(default)) == 17
+    assert AB.published_methods({"methods": "all"}) == default
+    assert AB.published_methods({"methods": "mtda,dfm"}) == ["dfm", "mtda"]  # registry order
+    before = list(sys.path)
+    for _ in range(3):
+        AB.published_methods({})
+        AB.effective_options("RE5", {})
+    assert sys.path == before  # no repeated inserts
+
+
+def test_main_resolves_re5_methods_once(
+    tmp_path: Path, fixed_commit: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[dict[str, str]] = []
+
+    def fake_pool(n: int, init: Any, args: tuple[str, dict[str, str]]) -> Any:
+        seen.append(dict(args[1]))
+        raise SystemExit("stop before any work")
+
+    monkeypatch.setattr(AB, "problems", lambda exp, sets, limit: [])
+    monkeypatch.setattr(AB, "Pool", fake_pool)
+    with pytest.raises(SystemExit):
+        AB.main(["exp=RE5", "sets=fixture", f"out={tmp_path / 're5.jsonl'}"])
+    assert seen[0]["methods"] == ",".join(AB.published_methods({}))  # workers get the list
+
+
+@pytest.mark.parametrize("status", [None, "typo", "run", "unsupported", "impossible"])
+def test_re6_records_need_a_known_status(status: str | None, tmp_path: Path) -> None:
+    run = {"exp": "RE6", "commit": "fixture"}
+    row: dict[str, Any] = {"exp": "RE6", "set": "demo", "id": "case", "mode": "free", "M": 2,
+                           "run": run, "producers": {}}  # fmt: skip
+    if status is not None:
+        row.update(status=status, reason="fixture")
+    path = tmp_path / "r.jsonl"
+    text = write(path, [row])
+    if status in (None, "typo"):  # never written by the runner: refused, file untouched
+        with pytest.raises(ValueError, match="RE6 status"):
+            AB.resume(path, run, {"ms": "2"})
+        assert path.read_text() == text
+        with pytest.raises(RuntimeError, match="RE6 status"):
+            AB.write_problem(tmp_path / "w.jsonl", [row], "RE6", {"ms": "2"}, {})
+        return
+    done = AB.resume(path, run, {"ms": "2"})
+    # only impossible and unsupported may skip the methods; "run" without them is redone
+    assert (("demo", "case") in done) == (status in ("impossible", "unsupported"))
+
+
+def test_re6_skipped_m_needs_its_reason_and_statuses_match_costs(tmp_path: Path) -> None:
+    base = {"id": "case", "mode": "free", "M": 2}
+    with pytest.raises(RuntimeError, match="without a reason"):
+        bad = [{**base, "status": "impossible", "producers": {}}]
+        AB.write_problem(tmp_path / "w.jsonl", bad, "RE6", {"ms": "2"}, {})
+    wrong = {"share": {"cost": None, "status": "ok"}, "search": RE6_FAILED["search"]}
+    with pytest.raises(RuntimeError, match="share status 'ok' with cost None"):
+        bad = [{**base, "status": "run", "producers": wrong}]
+        AB.write_problem(tmp_path / "w.jsonl", bad, "RE6", {"ms": "2"}, {})
+    assert not (tmp_path / "w.jsonl").exists()
+
+
+def test_a_successful_plan_needs_its_graph(tmp_path: Path) -> None:
+    run = {"exp": "RE5", "commit": "fixture"}
+    producers = {"search": {"cost": 67, "exact": "67"}, "dfm": {"cost": None, "na": "fixture"}}
+    row = {"exp": "RE5", "set": "demo", "id": "case", "mode": "free", "run": run,
+           "producers": producers, "dags": {}}  # fmt: skip
+    path = tmp_path / "r.jsonl"
+    write(path, [row])
+    assert AB.resume(path, run, {"methods": "dfm"}) == set()  # recovered, run again
+    with pytest.raises(RuntimeError, match="search has a plan but no graph"):
+        AB.write_problem(tmp_path / "w.jsonl", [row], "RE5", {"methods": "dfm"}, {})
+    # with its graph the record is complete; the inapplicable baseline needs none
+    write(path, [{**row, "dags": {"search": {"graph": 1}, "dfm": None}}])
+    assert AB.resume(path, run, {"methods": "dfm"}) == {("demo", "case")}
+
+
+def test_re6_search_initializes_the_planner_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    from meda.solvers import search
+
+    plain: list[Any] = []
+    orig = search.finish_from
+
+    def track(state: Any, *args: Any, **kwargs: Any) -> Any:
+        if state.step == 0 and kwargs.get("mrcm") is None:
+            plain.append(state)
+        return orig(state, *args, **kwargs)
+
+    monkeypatch.setattr(search, "finish_from", track)
+    monkeypatch.setattr(AB, "finish_from", track, raising=False)  # if the runner imports it again
+    with options(sims="1", seconds="1"):
+        stats, dag = AB._search_status(dilution([(1, 2)]).without_execution_limits())
+    assert stats["status"] == "ok" and dag
+    assert len(plain) == 1  # the search's own root finish, no extra untimed call
