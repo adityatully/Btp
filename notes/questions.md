@@ -19,7 +19,7 @@ answer, how it was settled, and the evidence (IDs like E-22 point to `notes/pape
 - The first table lists only the open questions. Keep it in sync with the sections below.
 
 *Started 2026-10-27 from the paper log (D-1–D-35, E-1–E-28, F-1–F-16), the plan and the
-chats. Last updated 2026-12-19 (Q-167 partly answered, E-128; Q-166, Q-167 added, D-110).*
+chats. Last updated 2026-12-20 (Q-167 closed, E-130; Q-166 planner part, E-129; Q-31 evidence, now plan 9.5). Before that 2026-12-19 (Q-166, Q-167 added, D-110; Q-167 partly answered, E-128).*
 
 ---
 
@@ -31,7 +31,7 @@ chats. Last updated 2026-12-19 (Q-167 partly answered, E-128; Q-166, Q-167 added
 | Q-11 | How much does the agent depend on the planner-derived recipe hint? | 5.3 |
 | Q-12 | Can search at decision time (AlphaGo Zero style) do what the hints do now? | 4.2 |
 | Q-18 | Would progress shaping help long plans? | 3.5 (fallback) |
-| Q-31 | Does a storage limit actually change what good plans look like at our sizes? | 4.1 |
+| Q-31 | Does a storage limit actually change what good plans look like at our sizes? | 9.5 (RE2; was 4.1) |
 | Q-34 | Paper benchmarks, tiers 2–6 | Phase 6 |
 | Q-40 | Is the sharing pass near-optimal on many-target mixtures? | 2.3 |
 | Q-41 | What's the reference ("best known") every grading uses? | 2.1 |
@@ -47,7 +47,6 @@ chats. Last updated 2026-12-19 (Q-167 partly answered, E-128; Q-166, Q-167 added
 | Q-165 | Does a larger MRCM budget (4x, 16x: 5.6% / 8.3% cheaper in the planner alone, E-118) or more blend partners make method-v3 cheaper at 900 s? | **Closed (E-119):** no. At 900 s MRCM budget 4x 1.003, 16x 0.991 (level; 16x overshoots to 8,382 s); blend 2 dearer on s4-s5, 8 level |
 | Q-162 | Which noise band reads J2-J7: D-98's (all of J1's runs, seeds included: up to 6.3%) or the repeats' alone (up to 0.2%)? | Waiting on the user (E-106) |
 | Q-166 | Without the storage limit, how often and how much do the planner's and the search's plans change (graphs, not only cost)? | 9.5 (RE1, RE2; D-110) |
-| Q-167 | Can chip-free optima be certified on the small sets, and how large are the gaps where not? | 9.5 (RE4 on e2; tiny and 7/100 done, E-128) |
 | Q-49 | How do the agent and planner compare with published heuristics? Could one be a better teacher? | 2.4 (stages 1–2), 6.3 (all) |
 | Q-148 | Do the gaps on small problems (s1 6% above optima, deep 1:1 dilutions, NFSP level) close if the search uses its leftover time? | **Closed 2026-11-15 (E-95):** no; more sims at the root cheaper on 8 of 120, gap 2.88% → 2.80%; method-v3 stays |
 | Q-101 | Has the agent been fully trained (all stages, regime chosen, 3 seeds)? | 3.5, 3.6, 5.4 |
@@ -305,9 +304,13 @@ The widest the literature supports. SPEC 1.3.
 Up to M. M/2 was only where our own constructions stopped.
 
 **Q-31 Does a storage limit actually change what good plans look like at our sizes?** ·
-**Open → plan 4.1**
+**Open → plan 9.5 (RE2; was 4.1)**
 For constructions it rarely binds: 1 of 180 problems (E-7). But 5 of the 8 headroom cells are
 tight storage (E-28), so it matters for optimal plans. It still needs measuring on trained agents.
+2026-12-20 (post-review redesign): for the planner it binds where storage is tight (graphs
+change on 15 of 21 problems with S <= 5, E-129), but on the 179 small e2 problems whose
+chip-free optimum is certified the optimum is the same with and without the limit (E-130).
+The search's answer is RE2 (plan 9.5).
 
 **Q-32 Can training draw benchmark problems?** · Closed (fix, F-5, D-24)
 Not any more. `exclude` is wired, the hash is chip-agnostic, and a test fails if it's unwired.
@@ -1112,11 +1115,19 @@ No, `sps` left out the update and overstated speed ~2×. Every phase is now time
 heldout_combo (20 lower, 3 higher; the planner is not monotone) and almost none on the S = 32
 sets. RE1 repeats it for the planner and compares graphs; RE2 for the search at equal
 simulations and equal CPU, to tell lost quality from an easier or harder search.
+Planner part answered 2026-12-20 (E-129): the graph changes on 26 of 282 problems (15 of 21
+with S <= 5, 3 of 40 at S = 32); 23 cheaper, 3 dearer; summed cost 0.908 on val_s5, 0.965 on
+heldout_combo. Without the limit the plans share more and need about one more droplet of
+storage. The search part (RE2) is on the workstation.
 
-**Q-167 Can chip-free optima be certified?** · **Open → plan 9.5 (RE4)** (D-110,
+**Q-167 Can chip-free optima be certified?** · **Closed (experiment), E-128, E-130** (D-110,
 2026-12-19) More room means more states: on 7/100 at M = 5 exact search proves 81 at S = 2 in
 about 5 s but times out at S >= 3 (incumbent 216, root bound 67). Plan: incumbent seeded with
 the cheapest known plan, step left out of the key, timeouts reported with (U - L) / L.
 Partly answered 2026-12-19 (E-128): all 10 `tiny_exact_v1` problems certified chip-free, same
 optima (storage never bound there); 7/100 certified at 81 in 29 s once seeded with the
 storage-2 optimum. The small validation problems (RE4 on e2) remain.
+Answer 2026-12-20 (E-130): on e2, 179 of 220 certified chip-free in 60 s, every one equal to
+the proved optimum under the limits; the 41 timeouts have (U - L) / L of 0.44% median, 3.3%
+mean, 39.7% at most, mostly in tight-storage many-target cells. Our method's own gaps come
+with RE4's search part (workstation, plan 9.5).

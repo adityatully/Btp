@@ -1649,6 +1649,9 @@ Format: date · decision · alternatives considered · why · evidence.
   (`test_fit_check`, `test_gain_check` end-to-end: multiprocessing cannot pickle
   `imitation_check.SearchTargets`; both pass run alone); `test_tvoda::test_fig_9_no_worse_than_the_paper`
   fails on 95ace02 too (drawn units (10, 7), the test expects (9, 8)), not touched here.
+  Correction the same day: the two pickling failures are not specific to xdist. A full serial
+  run on 95ace02 fails the same 3 (1,131 pass, 13.7 min); the two pass only when their files
+  run alone. The final Stage A commit `f847250` gives the same 3 failures, 1,222 pass.
 
 - **D-111 (2026-12-19) Our method as a library solver (plan 9.2; SPEC 0.62).** method-v3
   (D-79, D-83) moves out of `scripts/search_check.py`, where it ran through the RL environment
@@ -1682,6 +1685,10 @@ Format: date · decision · alternatives considered · why · evidence.
   construction instead (before, a chip-free run stopped with an error there, which would have
   ended an experiment mid-set); with neither, it still raises, naming the instance. The cap
   only exists without a step limit, so runs under the limits are unchanged (one more test).
+  Does 4 x cost quality? Chip-free, 8 simulations per move, switch pinned, on val_s5-000..002,
+  val_s3-001 and val_s4-000: the same plan cost at 4 x and at 10 x the first plan's length on
+  all 5 (the best plans had 3 to 9 actions); the cap bound on every problem at both settings
+  (the search tries long useless paths), and 10 x played 2.5 times as many leaves for nothing.
 
 - **D-112 (2026-12-19) The graph report: what a finished plan needs from a chip (Stage B,
   plan 9.4; SPEC 0.64).** The review asked that storage needs and mixing area be derived from
@@ -1711,6 +1718,87 @@ Format: date · decision · alternatives considered · why · evidence.
   mixes, with inventory >= live >= minimum on each.
 
 ## 4. Experiments and results
+
+### E-131 (2026-12-20) RE6, planner part: cost against the mixer size M, chip-free
+
+`scripts/stage_ab.py exp=RE6 search=0` at `f847250` (SPEC 0.65), cloud copy, records
+`/mnt/project-files/stage-a-b/records/re6_planner.jsonl` (360). 40 problems (the first 8 by id
+of each of val_s1-s5 v2), the plain sharing pass chip-free at M = 2 to 10 (M changed, every other
+rule kept). The search part is for the workstation. Problems no plan reaches at an M are
+recorded: almost all because a target droplet is larger than M (val droplets go up to 10 units),
+a few because a denominator needs a prime above M.
+
+| M | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Problems reached (of 40) | 5 | 15 | 19 | 26 | 32 | 35 | 36 | 37 | 40 |
+| Mean cost / cost at M = 10, same problems | 1.395 | 1.104 | 1.128 | 1.123 | 1.023 | 1.032 | 1.001 | 1.049 | 1 |
+
+- **Reading.** On the problems both reach, the planner's cost falls as M grows and is flat
+  from M = 8 (0.06% above M = 10 on 36 problems). It is not monotone: from one M to the next,
+  on the problems both reach, the plan got dearer 28 times, cheaper 42 and stayed 135 (and
+  M = 9 is 4.9% above M = 10). A larger mixer only adds options, so the optimum cannot rise
+  with M; the greedy planner can. The raw means per M are over different problems and are
+  not comparable (the script prints them, labelled). Supports keeping M = 8 as the main
+  setting (proposal, 2026-12-16); the search part will say whether the search smooths it.
+
+### E-130 (2026-12-20) RE4, exact part: chip-free optima on the tiny and e2 sets
+
+`scripts/stage_ab.py exp=RE4 sets=tiny,e2 search=0` at `f847250` (SPEC 0.65), cloud copy (2
+workers, 60 s per exact search), records `/mnt/project-files/stage-a-b/records/re4_exact.jsonl`
+(230); summary as corrected at `3fd007e` (a timed-out run's incumbent is not an optimum). Per
+problem: exact search under the limits (fresh), then chip-free seeded with that plan (discards
+dropped) and the plain pass's plan. `e2` = the 220 small problems of Track 2 E2 whose optimum
+under their limits is on record (`notes/headroom/records.jsonl`). Our method's gaps need the
+search part (workstation).
+
+| Set | Problems | Certified under the limits (60 s) | Certified chip-free | Free optimum vs proved optimum under the limits | Chip-free timeouts: (U - L) / L |
+|---|---:|---:|---:|---|---|
+| tiny_exact_v1 | 10 | 10 | 10 | equal on 10 | none |
+| e2 | 220 | 191, all equal to the record | 179 | equal on 179, below on 0 | 41: mean 3.3%, median 0.44%, max 39.7% |
+
+- **Reading.** On these small problems the storage limit never raised the optimum: wherever
+  the chip-free optimum is certified (179 of 220), it equals the proved optimum under the
+  limits. What the limit changes is the heuristics' plans (E-129). Where a chip-free optimum
+  could still be lower are the 41 timeouts, mostly tight-storage, many-target cells
+  (dilgrad-many-dN-tight 9, dil-many-d1-tight 7, dil-many-dN-tight 5, mix-many-dN-tight 5).
+  10 problems were certified chip-free but not under the limits in 60 s (the seed helps).
+- The plain sharing pass is optimal on 128 of the 179 certified (72%), mean gap 4.0% there;
+  over all 220 its mean gap to the lower bound is 4.3% (max 301%, an upper estimate where the
+  bound is not tight).
+- Caveat: e2 was chosen as problems with a proved optimum under their limits, so it leans
+  small; the claim is for that set. Q-167 (closed for the small sets).
+
+### E-129 (2026-12-20) RE1 and RE7: the storage limit changes the planner's graph on 26 of 282 problems
+
+`scripts/stage_ab.py exp=RE1` at `f847250` (SPEC 0.65), cloud copy, records
+`/mnt/project-files/stage-a-b/records/re1.jsonl` (564); the graph report on them,
+`scripts/graph_report.py records=...`, `re7_re1.jsonl`. The plain sharing pass (geometric
+costs) on each problem as stored (limits) and chip-free; graphs compared by their signature
+(compositions, volumes and inputs, not ids or order), not only cost.
+
+| Set | Storage limit | Problems | Graphs changed | Cheaper | Dearer | Summed cost free / limits | Mean |
+|---|---|---:|---:|---:|---:|---:|---:|
+| val_s5_v2 | 2-16 | 42 | 12 | 10 | 2 | 0.9084 | 0.9719 |
+| heldout_combo_v2 | 2-16 | 40 | 11 | 10 | 1 | 0.9647 | 0.9728 |
+| val_s4_v2 | 32 | 40 | 3 | 3 | 0 | 0.9979 | 0.9987 |
+| val_s3_v2 | 32 | 40 | 0 | 0 | 0 | 1 | 1 |
+| val_emrcm_v1 | 32 | 120 | 0 | 0 | 0 | 1 | 1 |
+
+- **By storage limit** (val_s5, heldout_combo, val_s4): graphs changed on 15 of 21 problems with
+  S <= 5, 5 of 30 with S 6-10, 3 of 31 with S 11-16, 3 of 40 with S = 32 (all val_s4, 2-10
+  targets). The same as the 2026-12-10 pilot (D-110: 23 of 82 costs on val_s5 and
+  heldout_combo, 20 lower, 3 higher), now with graphs compared and on the committed code.
+- **What changes (RE7 on the 26 changed pairs, free minus limits):** more sharing (+3.27
+  intermediates reaching two or more targets on average; up on 18, down on 2), fewer mixes
+  (-2.35; down on 18), smaller peak mixer area at full speed (-11.6 cells), and more storage:
+  the minimum one-at-a-time peak +1.27 droplets (up on 15, down on 1), the live peak in the
+  plan's order +2.42. The largest mix and the depth barely move. So the limit made the planner
+  give up sharing to save storage; without it, plans are cheaper and need a little more room,
+  which the graph report now states instead of the problem imposing it.
+- The minimum one-at-a-time peak was exact on 546 of 564 graphs (97%); the rest are marked
+  upper bounds (val_s4: 88% exact).
+- The greedy planner is not monotone: 3 of 282 graphs got dearer without the limit. The search
+  (RE2, workstation) is the comparison that matters for the paper. Q-166 (planner part), Q-31.
 
 ### E-128 (2026-12-19) Chip-free optima can be certified on the small cases (plan 9.3)
 
