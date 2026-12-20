@@ -1677,7 +1677,11 @@ Format: date · decision · alternatives considered · why · evidence.
   20 validation problems (`scripts/search_equivalence.py`). Tests:
   `tests/solvers/test_search.py` (14), including 7/100 at M = 5 (with and without the limits,
   81 <= cost < 216, the planner's first plan) and the old script's plan on val_s4_v2's first
-  problem at 4 simulations.
+  problem at 4 simulations. Amended the same day after a code review of the stack: if the
+  sharing pass finds no plan from the empty chip, the cap is sized from the cheapest
+  construction instead (before, a chip-free run stopped with an error there, which would have
+  ended an experiment mid-set); with neither, it still raises, naming the instance. The cap
+  only exists without a step limit, so runs under the limits are unchanged (one more test).
 
 ## 4. Experiments and results
 

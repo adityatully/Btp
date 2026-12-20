@@ -22,6 +22,7 @@ from meda.core.problem import Instance
 from meda.core.rules import replay
 from meda.generators.benchmark_io import BenchmarkSet
 from meda.solvers.base import SolveBudget
+from meda.solvers.fallback import cheapest_construction
 from meda.solvers.search import METHOD_V3, SearchReport, SearchSettings, SearchSolver
 from tests.core.helpers import chip, dilution, load_yaml
 
@@ -91,6 +92,28 @@ def test_budgets() -> None:
     assert report.cost is not None and report.cost <= Rational.of(216)  # the first plan at least
     res = fake.solve(SEVEN, SolveBudget(max_seconds=50))
     assert res.status == "feasible" and res.cost is not None and res.cost <= Rational.of(216)
+
+
+def test_plan_length_cap_without_a_first_plan(monkeypatch: pytest.MonkeyPatch) -> None:
+    # the planner finds nothing from the empty chip: the cap is sized from the construction,
+    # and with no construction either the search refuses to guess a cap
+    import meda.solvers.search as search_module
+
+    free = SEVEN.without_execution_limits()
+    real = search_module.finish_from
+
+    def no_plan_from_empty(state: Any, *args: Any, **kwargs: Any) -> Any:
+        return None if state.step == 0 else real(state, *args, **kwargs)
+
+    monkeypatch.setattr(search_module, "finish_from", no_plan_from_empty)
+    made = cheapest_construction(free, GEOMETRIC)
+    assert made is not None
+    report = SearchSolver(GEOMETRIC, PINNED).run(free)
+    assert report.first is None and report.plan_length_cap == 4 * len(made[0])
+    checked(free, report)
+    monkeypatch.setattr(search_module, "cheapest_construction", lambda *_: None)
+    with pytest.raises(ValueError, match=r"test-dilution.*set max_plan_length"):
+        SearchSolver(GEOMETRIC, PINNED).run(free)
 
 
 def test_plan_length_cap_binds_and_is_counted() -> None:

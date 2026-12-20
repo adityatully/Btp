@@ -1984,8 +1984,9 @@ is refused (the search has no node budget).
 `SearchSettings` (method-v3 defaults, `METHOD_V3`): `sims` 256 per move, `seconds` 900 (CPU
 time of the process, D-78; None = no cap), `first_plan` true, `switch_mean` 20 s,
 `switch_min_leaves` 3, `tier_share` 0.5 (the `switch` finisher, D-75 and D-74), and
-`max_plan_length` (None: `PLAN_LENGTH_FACTOR` 4 × the first plan's length; used only without a
-step limit), `mrcm` true (false: the plain sharing pass at every leaf, the ablation without
+`max_plan_length` (None: `PLAN_LENGTH_FACTOR` 4 × the first plan's length, or the cheapest
+construction's (10.3) if the sharing pass finds no plan, and an error naming the instance if
+neither does; used only without a step limit), `mrcm` true (false: the plain sharing pass at every leaf, the ablation without
 MRCM's tree for RE3; not method-v3).
 
 The search (as `search_check.Search` with a flat prior):

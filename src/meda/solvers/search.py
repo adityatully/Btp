@@ -29,7 +29,8 @@ switch depends on measured time, so runs differ slightly between machines (as be
 deterministic (the equivalence check against the old script, plan 9.2).
 
 With no step limit the solver bounds plan length itself (`max_plan_length`, a solver setting,
-not a problem rule; default `PLAN_LENGTH_FACTOR` times the length of the first plan): a node at
+not a problem rule; default `PLAN_LENGTH_FACTOR` times the length of the first plan, or of the
+cheapest construction if the planner finds none; with neither it raises): a node at
 that length that has not met all demand is a dead end for the search, and a finish that would
 make the plan longer is not taken as an answer. `SearchReport.cap_hits` counts how often it
 bound. With a step limit, the instance's own limit applies as before.
@@ -54,6 +55,7 @@ from meda.core.rules import apply, legal_actions, replay
 from meda.core.state import PrepState
 from meda.solvers.base import SolveBudget, SolveResult
 from meda.solvers.baselines.share import finish_from
+from meda.solvers.fallback import cheapest_construction
 
 C_PUCT = 1.5
 """Exploration constant of PUCT (method-v3; swept 0.25-8 in D-98's J2 curves)."""
@@ -323,14 +325,20 @@ class _Run:
             self.cap = self._plan_length_cap()
 
     def _plan_length_cap(self) -> int:
+        """`max_plan_length`, else `PLAN_LENGTH_FACTOR` times the first plan's length, else
+        (the planner found no plan from the empty chip) times the cheapest construction's."""
         if self.settings.max_plan_length is not None:
             return self.settings.max_plan_length
-        if self.first is None:
+        if self.first is not None:
+            return PLAN_LENGTH_FACTOR * len(self.first[0])
+        made = cheapest_construction(self.instance, self.weights)
+        if made is None:
             raise ValueError(
-                f"instance '{self.instance.instance_id}': no step limit and no first plan to "
-                f"size the search's plan-length cap; set max_plan_length"
+                f"instance '{self.instance.instance_id}': no step limit, and neither the planner "
+                f"nor a construction makes a plan to size the search's plan-length cap from; "
+                f"set max_plan_length"
             )
-        return PLAN_LENGTH_FACTOR * len(self.first[0])
+        return PLAN_LENGTH_FACTOR * len(made[0])
 
     def _fits(self, length: int) -> bool:
         return self.cap is None or length <= self.cap
