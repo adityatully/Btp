@@ -5270,6 +5270,22 @@ independent reference (oracle, optimum, bound, validator) catches it.**
   while the first part lingers; such a run raised an error, so no logged number is wrong. The
   router now also sees the longer windows, so a few routes near such remainders may differ from
   E-94 / E-98 (slightly more freedom, never less).
+- **F-21 (2026-12-20) Four runner bugs in the D-113 fixes, found in review of `9b2e2f6`.**
+  The teammate's eight synthetic checks (PR #5 review) reproduced four; none touches a
+  recorded result (no RE5 run, and RE6's planner part E-131 was run before D-113). (1) RE5:
+  `methods=all` ran only our search while the identity said "all", so a restart could accept a
+  search-only record as complete. Now methods are resolved once (left out = `all` = every
+  published method, a typo stops the run before any write), and a record missing an expected
+  producer counts as incomplete (a baseline that did not apply is present). (2) RE6 called a
+  target impossible when its droplet exceeded M even if a pure stock is within its tolerance
+  (99% sample, tolerance 1%, M = 2: pure sample is a valid output with no mix). Now the output
+  rule's own exact test is applied to each pure stock first. (3) RE6 turned any `ValueError`
+  from the search (bad settings such as `sims=0`, an invalid graph) into `no_start`. Now
+  settings are built outside, `no_start` is decided by checking the search's one refusal
+  condition before it runs, and every other error surfaces; no change to the search (PR #2).
+  (4) Two recoveries in one second overwrote the first backup; backups are now created
+  exclusively with a counter. Lesson: a status or default that hides a failure needs a test
+  that injects that failure. SPEC 0.67; `tests/analysis/test_stage_ab.py` (23).
 - **Ops lessons (not for the paper):** Python stdout buffering hid a 10 h background check;
   pytest thrashed at 1,144% CPU without `OMP_NUM_THREADS=1`; parallel checks on the Mac
   overheated it (heavy jobs now run only on the workstation).

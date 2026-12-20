@@ -1,6 +1,14 @@
 # MEDA Design Automation — Codebase Specification
 
-Version 0.66 · 2026-12-20
+Version 0.67 · 2026-12-20
+
+Changes in 0.67 (review of 0.66, F-21): `scripts/stage_ab.py` (12.3) resolves RE5's methods
+once (left out = `all` = every published method; an unknown name stops the run before any
+write) and records the resolved list in the run identity; a record missing an expected
+producer is incomplete on resume and refused on write. RE6 calls a mixer size `impossible`
+only when no pure stock satisfies the target by the output rule's tolerance test; `no_start`
+only when the search's plan-length cap cannot be sized, every other error surfaces. Recovery
+backups never overwrite one another. Scripts only; no library change.
 
 Changes in 0.66 (review of the Stage A runner, D-113): `scripts/stage_ab.py` (12.3) resumes a
 problem only when all its rows are on file (per mode, budget and M), checks that a restart is
@@ -2386,7 +2394,7 @@ vs number of targets; each producer has a fixed colour across all figures).
   each scaling axis.
 - For the agent goal (1.5), report gap and success rate as curves against each input axis of
   1.3, marking where the trained range ends.
-- Stage A (chip-free sample preparation, 0.65 and 0.66, D-110, D-113): `scripts/stage_ab.py exp=RE1..RE6`. Every
+- Stage A (chip-free sample preparation, 0.65-0.67, D-110, D-113, F-21): `scripts/stage_ab.py exp=RE1..RE6`. Every
   plan is replayed and its DAG validated before it counts; each record holds the problem as
   run (chip-free, or under its limits for the comparisons), the DAGs, exact costs and the
   commit (`+dirty` if uncommitted) and the run's identity (commit, sets, limit, costs and the
@@ -2398,10 +2406,13 @@ vs number of targets; each producer has a fixed colour across all figures).
   with another identity, or from uncommitted code over existing records, stops before writing;
   incomplete problems and an unfinished last line are run again after the file is copied to
   `<out>.bak-<time>`; duplicate, conflicting or unreadable records stop the run. Only `workers`
-  may change between restarts. RE6 statuses: a mixer size is `impossible` only when proved (a
-  target of two or more fluids with a droplet larger than M), `unsupported` when the problem
-  cannot be posed, else `run`, with each method's own `ok` / `no_plan` / `no_start` /
-  `timeout`; its summary pairs costs only on matched successes.
+  may change between restarts; a record must hold every expected producer (0.67; one that did
+  not apply is present). RE5's methods are resolved once, `all` and left out alike. RE6
+  statuses: a mixer size is `impossible` only when proved (a target no pure stock satisfies
+  within its tolerance, with a droplet larger than M), `unsupported` when the problem cannot
+  be posed, else `run`, with each method's own `ok` / `no_plan` / `no_start` (only when the
+  plan-length cap cannot be sized; any other error stops the run) / `timeout`; its summary
+  pairs costs only on matched successes.
   Gaps are `(cost - L) / L` against exact search's proved bound `L` (the optimum where proved).
   A plan below a proved bound, or a fresh optimum that differs from a stored one, stops the run
   (rule 9). Light trials (`sims=`, `seconds=` overrides) are recorded as such and are not
