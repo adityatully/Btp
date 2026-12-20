@@ -55,7 +55,11 @@ def test_cost_weights_accept_fraction_strings_and_reject_negative() -> None:
 
 @pytest.mark.parametrize(
     "inst",
-    [dilution([(1, 4), (3, 10)], demand=2), mixture([(2, 1, 1)], tolerance=Rational.of(1, 64))],
+    [
+        dilution([(1, 4), (3, 10)], demand=2),
+        mixture([(2, 1, 1)], tolerance=Rational.of(1, 64)),
+        dilution([(1, 4)], chip_limits=chip(storage_capacity=None), step_limit=None),
+    ],
 )
 def test_instance_json_round_trip(inst: Instance) -> None:
     inst = replace(inst, metadata={"generator": "test", "seed": 3})
@@ -72,3 +76,33 @@ def test_instance_validation_names_instance() -> None:
         replace(inst, targets=(replace(inst.targets[0], demand=0),))
     with pytest.raises(ValueError, match="fluids"):
         replace(inst, chip=chip(), fluids=inst.fluids[:1])
+
+
+# --------------------------------------------------------------------------- D-110
+
+
+def test_chip_without_storage_limit() -> None:
+    data = load_yaml("chip/meda_m8.yaml")
+    c = ChipLimits.from_dict({**data, "storage_capacity": None})
+    assert c.storage_capacity is None and not c.has_storage_limit
+    assert ChipLimits.from_dict(c.to_dict()) == c
+    assert chip().without_storage_limit() == c
+    with pytest.raises(ValueError, match="storage_capacity must be >= 1"):
+        ChipLimits.from_dict({**data, "storage_capacity": 0})
+    with pytest.raises(TypeError, match="storage_capacity"):
+        ChipLimits.from_dict({**data, "storage_capacity": 2.0})
+
+
+def test_without_execution_limits_keeps_the_mixing_model() -> None:
+    inst = dilution([(1, 4), (3, 10)], demand=2)
+    assert inst.has_execution_limits
+    free = inst.without_execution_limits()
+    assert free.step_limit is None and free.chip.storage_capacity is None
+    assert not free.has_execution_limits
+    assert (free.fluids, free.targets, free.instance_id) == (
+        inst.fluids,
+        inst.targets,
+        inst.instance_id,
+    )
+    assert replace(free.chip, storage_capacity=inst.chip.storage_capacity) == inst.chip
+    assert replace(inst, step_limit=None).has_execution_limits  # the storage limit is left

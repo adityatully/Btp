@@ -195,6 +195,9 @@ def test_reset_rejects_instances_that_do_not_fit() -> None:
         make_env([mixture([(1, 1, 1)])], F_pad=2).reset(seed=0)
     with pytest.raises(ValueError, match=r"storage_capacity 10 > env N_pad 4"):
         make_env([big], N_pad=4).reset(seed=0)
+    for free in (big.without_execution_limits(), replace(big, step_limit=None)):
+        with pytest.raises(ValueError, match=r"test-dilution.*needs a storage limit and a step"):
+            make_env([free]).reset(seed=0)
     with pytest.raises(ValueError, match="no legal action at the start"):
         make_env([dilution([(1, 2)], chip_limits=chip(max_denominator=1))]).reset(seed=0)
     wide = dilution([(1, 4)], droplet_volume=9)

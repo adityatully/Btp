@@ -174,7 +174,7 @@ def emit(instance: Instance, graph: PaperGraph) -> tuple[Action, ...]:
         for i, node in enumerate(graph.nodes)
         if keep[i]
     )
-    if steps > instance.step_limit:
+    if instance.step_limit is not None and steps > instance.step_limit:
         raise NotApplicable(
             f"the plan needs {steps} steps, the step limit is {instance.step_limit}"
         )

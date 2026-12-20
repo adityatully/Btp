@@ -37,7 +37,9 @@ class NodeType(Enum):
 @dataclass(frozen=True, slots=True)
 class DagNode:
     """`volume` is drawn (RESERVOIR), produced (MIX), delivered (OUTPUT) or wasted (WASTE);
-    `step` is the action index that created the node (first use, for a RESERVOIR)."""
+    `step` is the action index that created the node (first use, for a RESERVOIR). Without
+    storage and step limits (D-110) it is only the construction order, kept as metadata: the
+    graph's meaning is its edges, and a scheduler may run independent nodes in any order."""
 
     id: int
     type: NodeType
@@ -471,7 +473,8 @@ def _check_replay(
     err: _Report,
 ) -> None:
     """Replay nodes in (step, id) order: uses come after creation, partial takes follow the
-    chip rules, and the number of droplets on chip never exceeds storage capacity."""
+    chip rules, and the number of droplets on chip never exceeds storage capacity (checked
+    only when the chip has a storage limit; D-110)."""
     chip = instance.chip
     remaining: dict[int, int] = {}  # MIX node id -> units still on chip
     by_step: dict[int, list[DagNode]] = defaultdict(list)
@@ -510,7 +513,7 @@ def _check_replay(
                     remaining[e.src] = left
             if n.type is NodeType.MIX:
                 remaining[n.id] = n.volume
-        if len(remaining) > chip.storage_capacity:
+        if chip.storage_capacity is not None and len(remaining) > chip.storage_capacity:
             err(
                 DagCheck.STORAGE,
                 f"after step {step}: {len(remaining)} droplets on chip > storage capacity "

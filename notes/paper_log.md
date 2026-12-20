@@ -1619,6 +1619,37 @@ Format: date · decision · alternatives considered · why · evidence.
   offered) and dropped the time curve. Approved by the user the same day; speaker-note content
   per slide to be planned later.
 
+- **D-110 (2026-12-19) Sample preparation without the chip: storage and step limits become
+  optional (post-review redesign, plan 9.1; SPEC 0.61).** The 2026-12-10 review: the storage
+  limit and the order of steps belong to scheduling, and storage needs and mixing area should
+  be derived from the plan. Decision: `ChipLimits.storage_capacity` and `Instance.step_limit`
+  may be None, meaning no limit. Then no mix is refused for room; `Discard` is not a legal
+  action (it only sends a leftover to waste earlier, at the same cost, so it never makes a plan
+  cheaper, and dropping it shrinks every search); actions close only when all demand is met;
+  a DAG's `step` is only construction order and the validator skips STORAGE.
+  `Instance.without_execution_limits()` gives the chip-free problem from any benchmark file.
+  Alternatives: delete the limits (`storage_capacity` is used in 53 files, `step_limit` in 41;
+  the constrained setting is the baseline for later replanning, and old results must still
+  reproduce); rename `ChipLimits` to a mixing model now (cosmetic, over 70 files; deferred to
+  after the paper's results); keep Discard as a legal no-op (a wider search for nothing). No
+  default changes: every chip config and benchmark keeps its limits, and the RL env refuses a
+  limit-free instance (it needs N_pad and truncation). M stays an input, part of the mixing
+  model, never chosen by the algorithm (proposal to the supervisor, 2026-12-16; to confirm).
+  Worked example (7/100 sample, M = 5, one unit, geometric weights): the 5-mix plan 1/2, 1/10,
+  3/10, 7/50, 7/100 costs 81 (1 S, 6 B, 5 mixes, waste 6) and replays and validates chip-free
+  (`tests/core/test_rules.py::test_seven_hundredths_without_limits`); after its last mix three
+  droplets wait, so with S = 2 it needs a discard first. Scratch run (not in the repo; 9.3
+  reproduces it): exact search proves 81 at S = 2 in about 5 s; at S >= 3 it times out after
+  25 s at the incumbent 216, which is also the greedy planner's cost; root lower bound 67. So
+  chip-free optima will be harder to certify (Q-167). Evidence: branch
+  `stage-a/optional-limits` on 95ace02, SPEC 0.61; tests in `tests/core/`,
+  `tests/solvers/test_share.py`, `test_tree.py`, `tests/envs/test_env.py`,
+  `tests/pipeline/test_schedule.py`. Full suite on the cloud copy (Python 3.13, 4 CPUs,
+  pytest-xdist): 1,173 pass and the same 3 fail as on 95ace02 itself. Two only fail under xdist
+  (`test_fit_check`, `test_gain_check` end-to-end: multiprocessing cannot pickle
+  `imitation_check.SearchTargets`; both pass run alone); `test_tvoda::test_fig_9_no_worse_than_the_paper`
+  fails on 95ace02 too (drawn units (10, 7), the test expects (9, 8)), not touched here.
+
 ## 4. Experiments and results
 
 ### E-126 (2026-12-08) Published methods on the opening example val_emrcm-0007

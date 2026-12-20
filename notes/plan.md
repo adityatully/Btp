@@ -21,7 +21,7 @@ E-22 point there). This file says **what we are doing and why, in order**.
   -b nice -n 19`). Anything longer than ~10 minutes goes to the workstation (`~/code/Btp`,
   tmux; never reboot it during runs).
 
-*Last updated 2026-11-14 (E-90: M11 grid harness built, acceptance met; D-88: M11 grid harness designed, SPEC 0.47; E-89: sharing and run time, final: no time cost on many targets, 6-12% on s1-s2; E-88: sharing and run time, first look; E-87: large-plan scheduling gap; E-84: scheduling gap; E-83: M10 built, 8.1 done; D-84: execution harness designed, SPEC 0.45, Phase 8; D-67: paper benchmark plan, `notes/benchmark_plan.md`; E-62: published methods beat our method on 5 of 167, Q-138 closed; D-66: published wins, set W; E-61: greedy MRCM finisher beats lookahead inside the search, 10.0% below the new planner, Q-137 closed; D-65: greedy MRCM finisher; E-60: search over the stronger planner 8.4% below it, Q-136 closed; F-17 fixed; D-64: search over the stronger planner; E-59: search still below the stronger planner on 54 of 99, 3.7%, Q-135 closed; D-63: stronger planner joins, search re-check; E-58: recipe choice matters, lookahead with MRCM's tree loses nowhere, Q-134 closed; D-62: recipe choice by lookahead; E-57: MRCM's tree in the planner, a separate variant, Q-133 closed; E-56: the search improves DFM, only weakly FacDA, Generic, DFMM, Q-132 closed; E-55: the search improves MRCM at its leaves, Q-128 closed; E-54: at 40 targets the network does not speed the search, Q-131 closed; E-53: planner finish too slow at 40 targets; E-51: on set D the network does not help the search; D-57: goal check under steps-first and waste-first; D-58: scale check designed; E-52: no room under the other goals).*
+*Last updated 2026-12-19 (D-110: Phase 9, sample preparation without the chip, after the 2026-12-10 review; 9.1 built, SPEC 0.61). Before that, 2026-11-14 (E-90: M11 grid harness built, acceptance met; D-88: M11 grid harness designed, SPEC 0.47; E-89: sharing and run time, final: no time cost on many targets, 6-12% on s1-s2; E-88: sharing and run time, first look; E-87: large-plan scheduling gap; E-84: scheduling gap; E-83: M10 built, 8.1 done; D-84: execution harness designed, SPEC 0.45, Phase 8; D-67: paper benchmark plan, `notes/benchmark_plan.md`; E-62: published methods beat our method on 5 of 167, Q-138 closed; D-66: published wins, set W; E-61: greedy MRCM finisher beats lookahead inside the search, 10.0% below the new planner, Q-137 closed; D-65: greedy MRCM finisher; E-60: search over the stronger planner 8.4% below it, Q-136 closed; F-17 fixed; D-64: search over the stronger planner; E-59: search still below the stronger planner on 54 of 99, 3.7%, Q-135 closed; D-63: stronger planner joins, search re-check; E-58: recipe choice matters, lookahead with MRCM's tree loses nowhere, Q-134 closed; D-62: recipe choice by lookahead; E-57: MRCM's tree in the planner, a separate variant, Q-133 closed; E-56: the search improves DFM, only weakly FacDA, Generic, DFMM, Q-132 closed; E-55: the search improves MRCM at its leaves, Q-128 closed; E-54: at 40 targets the network does not speed the search, Q-131 closed; E-53: planner finish too slow at 40 targets; E-51: on set D the network does not help the search; D-57: goal check under steps-first and waste-first; D-58: scale check designed; E-52: no room under the other goals).*
 
 ---
 
@@ -343,6 +343,44 @@ only where search is too slow (the router is the likely place). No RL scheduler 
   split is 20-50% faster there*); (4) router calls from executor runs saved as a
   benchmark (*built 2026-11-18, SPEC 0.55: `route_bench.py`; coe9 split057 corpus built, 154 runs (E-122)*); (5) a routing gym on the same physics (healthy-chip reference replay E-123; action-driven environment matched held-out A* frames and arrivals, E-125, 2026-12-06; next add degradation and the A* replanning baseline), *with electrode degradation as an option (D-95, 2026-11-17; Elfar model, D-102; baseline: A* replanning after failed moves)*; (6) MARL (MAPPO, shared network). Module vs
   routing-based synthesis stays open (Q-151, Q-152).
+
+### Phase 9. Sample preparation without the chip (D-110, 2026-12-19)
+
+The 2026-12-10 review: the project posed sample preparation as one chip played step by step
+(storage limit S, step limit, the order of steps), which mixes it with scheduling, placement
+and binding; storage needs and mixing area should instead be derived from the plan. **Stage A**
+makes the planner and the search see only the mixing model (M, smallest droplet, accuracy,
+partial takes) and the targets; **Stage B** reports what a finished graph needs from a chip.
+The old limits stay, as the constrained baseline for the later replanning stage. Five steps,
+one pull request each, in order (internal plan "Stage A and B: code change plan", 2026-12-19).
+The plan's experiments E1-E7 are called **RE1-RE7** here, since Track 2 already has E1-E3.
+
+- **9.1 Optional limits** (D-110, SPEC 0.61). `storage_capacity` and `step_limit` may be None;
+  no Discard without storage; the validator skips STORAGE; planner and recipe no-limit cases;
+  the env refuses limit-free instances. Pass bar: the full suite passes with the old limits
+  (only the failures already on 95ace02), limit-free rollouts never discard, hand cases
+  replay. *Built 2026-12-19 (D-110).*
+- **9.2 Search as a library solver.** method-v3 (D-83) on the engine directly: no env, no
+  encoding, no network; flat prior, C_PUCT 1.5, 256 simulations per move, tree kept, the
+  switch finisher (D-75), first_plan, 900 s CPU cap; a plan-length cap as a solver setting.
+  Pass bar: under the old limits, with fixed simulations and the finisher switch pinned, the
+  same plan and cost as `scripts/search_check.py` on ~20 validation problems. Only then are the
+  limits switched off. On fail: find the difference before anything else.
+- **9.3 Exact search without the chip.** Step left out of the key with no step limit; first
+  incumbent the cheapest of the constructions, the planner and any stored storage-limited
+  optimum (discards dropped). Run chip-free on `tiny_exact_v1`; old optima are upper bounds
+  now; timeouts recorded, gaps (U - L) / L. Answers Q-167.
+- **9.4 Graph report (Stage B).** Depth, fan-out, sharing, mix sizes, mixer modules
+  (`configs/platform/meda_grid.yaml` mixer library) and peak mixer area with every mix as early
+  as it can, and four storage numbers (inventory and live peak in construction order, minimum
+  one-at-a-time peak, full-speed peak, volume and waiting time); a droplet counts from creation
+  to its last useful draw. Pass bar: tests on hand graphs with known minimum storage; the exact
+  order search agrees with brute force.
+- **9.5 Experiments RE1-RE7**, one command each, records stamped with the commit: RE1 planner,
+  old limits vs chip-free (graphs compared, not only cost); RE2 search, the same, at equal
+  simulations and equal CPU (workstation); RE3 where savings come from; RE4 certified optima
+  and gaps; RE5 published methods vs chip-free ours (workstation); RE6 M from 2 to 10; RE7 the
+  graph report on every set. Answer Q-166 and Q-31.
 
 ## 5. Waiting on the user (only when the step is reached)
 

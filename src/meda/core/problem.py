@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from meda.core.chip import ChipLimits
@@ -32,13 +32,16 @@ class Target:
 
 @dataclass(frozen=True, slots=True)
 class Instance:
-    """One sample-preparation problem. Fluid ids are 0..F-1, target ids 0..T-1, in order."""
+    """One sample-preparation problem. Fluid ids are 0..F-1, target ids 0..T-1, in order.
+
+    `step_limit` None means no limit on the number of actions (D-110): a plan ends when all
+    demand is met. `without_execution_limits` gives the chip-free problem of Stage A."""
 
     instance_id: str
     fluids: tuple[Fluid, ...]
     targets: tuple[Target, ...]
     chip: ChipLimits
-    step_limit: int
+    step_limit: int | None
     metadata: Mapping[str, Any] = field(default_factory=dict, compare=False, hash=False)
 
     def __post_init__(self) -> None:
@@ -51,8 +54,8 @@ class Instance:
             fail("fluid ids must be 0..F-1 in order")
         if [t.id for t in self.targets] != list(range(len(self.targets))):
             fail("target ids must be 0..T-1 in order")
-        if self.step_limit < 1:
-            fail("step_limit must be >= 1")
+        if self.step_limit is not None and self.step_limit < 1:
+            fail("step_limit must be None (no limit) or >= 1")
         for t in self.targets:
             if t.composition.num_fluids != len(self.fluids):
                 fail(f"target {t.id} composition has {t.composition.num_fluids} fluids")
@@ -66,6 +69,18 @@ class Instance:
     @property
     def num_fluids(self) -> int:
         return len(self.fluids)
+
+    @property
+    def has_execution_limits(self) -> bool:
+        """True if the chip's storage limit or the step limit is set."""
+        return self.chip.has_storage_limit or self.step_limit is not None
+
+    def without_execution_limits(self) -> Instance:
+        """The chip-free sample-preparation problem (D-110): the same fluids, targets and
+        mixing model, with no storage limit and no step limit. Removing them only adds
+        options, so every plan legal for `self` stays legal here once its discards are dropped
+        (a discard only sends a leftover to waste earlier, at the same cost)."""
+        return replace(self, chip=self.chip.without_storage_limit(), step_limit=None)
 
     def to_dict(self) -> dict[str, Any]:
         return {

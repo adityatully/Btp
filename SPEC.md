@@ -1,6 +1,18 @@
 # MEDA Design Automation — Codebase Specification
 
-Version 0.60 · 2026-12-06
+Version 0.61 · 2026-12-19
+
+Changes in 0.61 (chip-free sample preparation, paper log D-110): the sample-preparation problem
+can be posed without the execution limits that the 2026-12-10 review placed in scheduling.
+`ChipLimits.storage_capacity` and `Instance.step_limit` may be null, meaning no limit (5.2,
+5.3). With no storage limit no mix is refused for room and `Discard` is not a legal action
+(5.6): a discard only sends a leftover to waste earlier, at the same cost. With no step limit
+actions close only when all demand is met and there is no truncation (5.8).
+`Instance.without_execution_limits()` gives the chip-free problem; a DAG's `step` is then only
+construction order and the `STORAGE` check is skipped (7.1, 7.3). The learning environment
+still needs both limits and refuses an instance without them (9.1); a schedule of a chip-free
+plan takes its storage from the platform (14.2). No default physical assumption changes: every
+chip config and benchmark keeps its limits, which stay available as the constrained baseline.
 
 Changes in 0.60: action-driven healthy-chip routing and per-tick comparison with
 the A* reference on saved calls (14.8).
@@ -768,12 +780,17 @@ of an instance.
 | `unit_volume` | Volume unit (all volumes are integers in this unit). Informational: the core only counts units | 1 |
 | `min_droplet_volume` | Smallest droplet allowed after any take or split | 1 |
 | `allow_partial_take` | A mix may take k < v units from a droplet of volume v (the rest stays as a droplet) | true |
-| `storage_capacity` | Max number of non-reservoir droplets on chip after any action | 10 |
+| `storage_capacity` | Max number of non-reservoir droplets on chip after any action; null = no limit (0.61) | 10 |
 | `max_denominator` | Mixes whose result denominator exceeds this are illegal (sets the accuracy level) | 256 |
 | `allow_same_composition_merge` | Allow merging two droplets of equal composition (volume consolidation) | false |
 
 `dmfb_m2.yaml` sets `max_mix_volume: 2`, `min_mix_volume: 2` (1:1 only) for comparison with
 DMFB methods.
+
+**No storage limit (0.61, D-110).** `storage_capacity: null` poses sample preparation without a
+chip: how many droplets wait at once is then a property of the schedule (Stage B reports it),
+not a rule of the plan. `has_storage_limit` tells the two apart and `without_storage_limit()`
+returns the same mixing model with none. Every chip config keeps its limit.
 
 ### 5.3 Problem instance
 
@@ -790,8 +807,12 @@ DMFB methods.
 - `fluids: tuple[Fluid, ...]`
 - `targets: tuple[Target, ...]`
 - `chip: ChipLimits`
-- `step_limit: int`
+- `step_limit: int | None` — most actions a plan may take; null = no limit (0.61, D-110).
 - `metadata: dict` — generator name, seed, generator version, optional known upper bound.
+- `without_execution_limits()` — the chip-free problem (0.61): the same fluids, targets and
+  mixing model with no storage limit and no step limit; `has_execution_limits` says whether
+  either is set. Removing them only adds options, so a plan legal under the limits stays legal
+  once its discards are dropped.
 - JSON round-trip (`to_json`, `from_json`); compositions stored as `{"num": [...], "den": d}`.
 
 ### 5.4 State
@@ -851,7 +872,7 @@ A **Mix(a, k, b, l)** is legal iff all hold:
   v − k ≥ `min_droplet_volume`.
 - The result composition's denominator ≤ `max_denominator`.
 - Storage after the action ≤ `storage_capacity` (count: existing droplets − droplets fully
-  consumed + 1).
+  consumed + 1). Not checked when `storage_capacity` is null (0.61).
 - If `chip.allow_same_composition_merge` is false (default), the result must differ in
   composition from both sources (no pure merges of equal compositions). Set it to true if plans
   need to combine two small droplets of the same composition into a larger one.
@@ -864,9 +885,12 @@ and `linf_distance(c_src, c_t) ≤ tolerance(t)`. Taking fewer units than the dr
 the same partial-take rule as Mix (`allow_partial_take`, remainder ≥ `min_droplet_volume`).
 Output directly from a reservoir is allowed if the target is a pure fluid within tolerance.
 
-A **Discard(d)** is legal for any droplet on chip.
+A **Discard(d)** is legal for any droplet on chip when the chip has a storage limit. With no
+storage limit (0.61) it is never legal and never listed: it only sends a leftover to waste
+earlier, at the same cost, so it cannot make a plan cheaper (leftovers go to waste at the end).
 
-No action is legal once all demand is met or `step == step_limit`.
+No action is legal once all demand is met or `step == step_limit` (with a null step limit, only
+once all demand is met).
 
 **Equivalent actions are listed once.** Two droplets with the same `(composition, volume)` make
 actions with the same canonical key; only the one using the smaller uid is enumerated (`apply`
@@ -898,7 +922,8 @@ violated rule.
 
 - **Success:** all `remaining_demand` are 0. Droplets still on chip become waste (charged in the
   final step's cost).
-- **Truncation:** `step == step_limit` without success. The final cost adds a truncation penalty
+- **Truncation:** `step == step_limit` without success. Never happens with a null step limit
+  (0.61); a solver that searches such a problem sets its own bound on plan length. The final cost adds a truncation penalty
   = `failure_penalty_factor × cost_to_finish(state, instance)` (section 10.3;
   `failure_penalty_factor` and the `cost_to_finish` kind in `configs/env`; factor an integer ≥ 1,
   default 2; kind `share`, default, or `construction`). **Since 0.25 (`share`)** the cost to
@@ -991,7 +1016,7 @@ The single output format for every agent and solver, and the input format for la
 | `target_id` | int or null | For `OUTPUT` |
 | `composition` | `{num, den}` | Composition of the fluid at this node |
 | `volume` | int | Volume drawn in total (RESERVOIR), produced (MIX), delivered (OUTPUT) or wasted (WASTE) |
-| `step` | int | Action index that created the node (for ordering); first use for a RESERVOIR |
+| `step` | int | Action index that created the node (for ordering); first use for a RESERVOIR. Without execution limits (0.61) only the construction order: the graph's meaning is its edges |
 
 One `RESERVOIR` node per fluid that is used. One `MIX` node per Mix action. One `OUTPUT` node per
 Output action. One `WASTE` node per Discard and per leftover droplet at the end.
@@ -1026,7 +1051,7 @@ Then, each a separate `DagCheck`:
 7. `TOTALS`: reported totals (reagent by fluid, mixes, waste, outputs) match totals recomputed
    from the DAG.
 8. `STORAGE`: replaying nodes in `(step, id)` order, the droplets on chip after each step never
-   exceed `storage_capacity`.
+   exceed `storage_capacity`. Skipped when `storage_capacity` is null (0.61).
 9. `TAKE` (same replay): a node only uses droplets already on chip; a take that leaves a
    remainder needs `allow_partial_take` and a remainder ≥ `min_droplet_volume`; a WASTE node
    takes the whole droplet.
@@ -1512,6 +1537,9 @@ mask = env.action_masks()                      # bool[L_pad]; same as obs["actio
 - The env also exposes `env.state`, `env.instance` and `env.legal` (read-only) for solvers,
   tests and search, and `env.set_instance_source(source)` (used by the curriculum wrapper).
 - The step limit belongs to each instance (set by the generator), not to the env config.
+- The env needs a storage limit (padding) and a step limit (truncation): `reset` refuses an
+  instance with either null (0.61), naming the instance. Chip-free problems are solved by the
+  solvers of section 10.
 - **Snapshot and restore (M8).** `env.snapshot() -> EnvSnapshot` holds everything the env keeps
   between steps: the instance, state, candidate list, droplet birth steps, the DAG deltas and
   totals so far, the plan cost, the done flag and the env's generator. `env.restore(snap)` puts
@@ -2378,7 +2406,7 @@ and coordinates join in M11.
 | `mixers` | mixes that can run at once (bounded by area) | 4 | placeholder (a Mix-8 block is ~7% of a 30x30 array) |
 | `ports_per_fluid` | dispense ports per reservoir, capacity 1 each | 1 | doc §2 |
 | `detectors` | detection sites, capacity 1 each | 2 | placeholder (1-4 in the literature) |
-| `storage_capacity` | droplets that may wait on chip at once (count mode) | from the instance's chip (5.2) | SPEC 5.2 |
+| `storage_capacity` | droplets that may wait on chip at once (count mode) | from the instance's chip (5.2); required when the chip has none (0.61) | SPEC 5.2 |
 | `dispense_ticks` | one dispense at a port | 1 | placeholder |
 | `mix_ticks` | one mix, any k:l | 2 | placeholder |
 | `detect_ticks` | detector hold time per droplet | 4 | placeholder |
