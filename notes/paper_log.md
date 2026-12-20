@@ -1717,6 +1717,35 @@ Format: date · decision · alternatives considered · why · evidence.
   1); the exact search equals brute force over all orders on 24 random graphs of up to 10
   mixes, with inventory >= live >= minimum on each.
 
+- **D-113 (2026-12-20) The Stage A runner after the teammate's review (plan 9.5; SPEC 0.66).**
+  The teammate's review of PR #5 at `3cb4a4d` (handoff PDF, 2026-12-20) found four weak spots in
+  `scripts/stage_ab.py`; all four were real, and all are fixed with tests on invented records
+  only (no study run). (1) Restart: a problem counted as done if any of its rows was on file,
+  so a half pair (RE2 with only the limits row, seen on val_s4-000 after a hand edit) was never
+  completed and its comparison silently left the summary. Now a problem is done only with
+  every expected row (RE1 per mode, RE2 per budget and mode, RE6 per M); incomplete problems
+  and an unfinished last line (a crash mid-write) are run again after the file is copied to
+  `<out>.bak-<time>`; duplicate, conflicting or unreadable lines stop the run; a problem's rows
+  are written in one write and checked against the expected set first. (2) Run identity:
+  nothing checked that a restart was the same run. Every record now holds commit, sets, limit,
+  costs and the SHA-256 of the cost file, and the options with their defaults written out; a
+  restart must match exactly (only `workers` may change), a file from before this has none and
+  cannot be resumed, and uncommitted code cannot resume over existing records (two dirty trees
+  share one label). (3) RE6 recorded any planner failure as "unreachable" and skipped the
+  search. Now `impossible` only when proved (a target of two or more fluids whose droplet is
+  larger than M: a mixed droplet holds at most M units), `unsupported` when the problem cannot
+  be posed, else each method's own status (`ok`, `no_plan`, `no_start` with its reason,
+  `timeout`); the search runs whatever the planner did, and the summary gives coverage per M
+  and pairs costs only on matched successes. (4) The graph signature labelled a node by its
+  inputs only, so two equal intermediates feeding targets {A, B} and {C, D} looked the same as
+  feeding {A, C} and {B, D}. Now Weisfeiler-Lehman refinement over inputs and consumers; equal
+  graphs always match, so "graphs changed" is a lower bound. Recounted on the stored RE1
+  records (`re1.jsonl`, `f847250` = `b7040bf`): still 26 of 282, so E-129 stands. Alternatives:
+  keying problems by every field (rejected: a missing row would still not be noticed), exact
+  graph isomorphism (rejected: costly, and the refinement already separates the case found).
+  Not changed: the teammate's proposed controls (S only, steps only), which change the study
+  and wait for agreement; the CI proposal. Tests: `tests/analysis/test_stage_ab.py` (18).
+
 ## 4. Experiments and results
 
 ### E-131 (2026-12-20) RE6, planner part: cost against the mixer size M, chip-free

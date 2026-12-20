@@ -1,6 +1,15 @@
 # MEDA Design Automation — Codebase Specification
 
-Version 0.65 · 2026-12-19
+Version 0.66 · 2026-12-20
+
+Changes in 0.66 (review of the Stage A runner, D-113): `scripts/stage_ab.py` (12.3) resumes a
+problem only when all its rows are on file (per mode, budget and M), checks that a restart is
+the same run (commit, sets, limit, costs by content, options with defaults), redoes incomplete
+problems and an unfinished last line after keeping a copy of the file, and refuses duplicate,
+conflicting or damaged records. RE6 records why a mixer size has no plan (`impossible`,
+`unsupported`) and each method's own status; the search runs even when the planner fails. The
+graph `signature` also tells which of two equal intermediates fed which target. Scripts only;
+no library change.
 
 Changes in 0.65 (Stage A experiments, plan 9.5, D-110): `scripts/stage_ab.py` runs the Stage A
 experiments RE1-RE6 with one command each (12.3); RE7 is `scripts/graph_report.py` on their
@@ -2377,11 +2386,22 @@ vs number of targets; each producer has a fixed colour across all figures).
   each scaling axis.
 - For the agent goal (1.5), report gap and success rate as curves against each input axis of
   1.3, marking where the trained range ends.
-- Stage A (chip-free sample preparation, 0.65, D-110): `scripts/stage_ab.py exp=RE1..RE6`. Every
+- Stage A (chip-free sample preparation, 0.65 and 0.66, D-110, D-113): `scripts/stage_ab.py exp=RE1..RE6`. Every
   plan is replayed and its DAG validated before it counts; each record holds the problem as
   run (chip-free, or under its limits for the comparisons), the DAGs, exact costs and the
-  commit (`+dirty` if uncommitted). Comparisons of limits against chip-free compare graphs
-  (`signature`: compositions, volumes and inputs, not ids or step order), not only costs.
+  commit (`+dirty` if uncommitted) and the run's identity (commit, sets, limit, costs and the
+  SHA-256 of their file, options with defaults written out). Comparisons of limits against
+  chip-free compare graphs (`signature`: compositions, volumes, inputs and consumers, by
+  Weisfeiler-Lehman refinement, not ids or step order; equal graphs always match, so "graphs
+  changed" is a lower bound), not only costs. Restarts (0.66): a problem is done only when
+  every expected row is on file (RE1 per mode, RE2 per budget and mode, RE6 per M); a restart
+  with another identity, or from uncommitted code over existing records, stops before writing;
+  incomplete problems and an unfinished last line are run again after the file is copied to
+  `<out>.bak-<time>`; duplicate, conflicting or unreadable records stop the run. Only `workers`
+  may change between restarts. RE6 statuses: a mixer size is `impossible` only when proved (a
+  target of two or more fluids with a droplet larger than M), `unsupported` when the problem
+  cannot be posed, else `run`, with each method's own `ok` / `no_plan` / `no_start` /
+  `timeout`; its summary pairs costs only on matched successes.
   Gaps are `(cost - L) / L` against exact search's proved bound `L` (the optimum where proved).
   A plan below a proved bound, or a fresh optimum that differs from a stored one, stops the run
   (rule 9). Light trials (`sims=`, `seconds=` overrides) are recorded as such and are not
