@@ -282,3 +282,162 @@ def test_re4_summary_compares_with_a_proved_optimum_only(tmp_path: Path) -> None
     rows.append(rec("d", {"status": "optimal", "cost": "75", "on_record": None}))
     path.write_text("".join(json.dumps(r) + "\n" for r in rows))
     assert "ABOVE the proved optimum under the limits (a bug) on 1: d" in AB.summarise(path)
+
+
+# --------------------------------------------------------------------------- resume (fixtures only)
+
+
+@pytest.fixture
+def fixed_commit(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(AB, "commit", lambda: "abc1234")  # the test checkout may be dirty
+
+
+def re2_row(pid: str, budget: str, mode: str, identity: dict[str, Any]) -> dict[str, Any]:
+    st = {"cost": 100.0 if mode == "limits" else 90.0, "signature": mode, "leaves": 9,
+          "seconds": 1.0, "capped": False, "cap_hits": 0}  # fmt: skip
+    return {"exp": "RE2", "set": "fixture", "id": pid, "budget": budget, "mode": mode,
+            "producers": {"search": st}, "commit": "abc1234", "run": identity}  # fmt: skip
+
+
+def write(path: Path, rows: list[dict[str, Any]], tail: str = "") -> str:
+    text = "".join(json.dumps(r) + "\n" for r in rows) + tail
+    path.write_text(text)
+    return text
+
+
+def ident(**opts: str) -> dict[str, Any]:
+    return dict(AB.run_identity("RE2", ["fixture"], None, "geometric", opts))
+
+
+def test_resume_partial_re2(tmp_path: Path, fixed_commit: None) -> None:
+    run = ident(budget="cpu")
+    out = tmp_path / "re2.jsonl"
+    original = write(out, [re2_row("case-01", "cpu", "limits", run)])  # the free row is missing
+    # before the fix: any row marked the problem done, so the free row was never made
+    assert AB.resume(out, run, {"budget": "cpu"}) == set()
+    assert out.read_text() == ""  # the half pair is dropped to be run again ...
+    (backup,) = tmp_path.glob("re2.jsonl.bak-*")
+    assert backup.read_text() == original  # ... and the original is kept
+    want = AB.expected_rows("RE2", {"budget": "cpu"})
+    pair = [re2_row("case-01", "cpu", m, run) for m in ("limits", "free")]
+    AB.write_problem(out, [{k: v for k, v in r.items() if k not in ("commit", "run")}
+                           for r in pair], want, {"commit": "abc1234", "run": run})  # fmt: skip
+    # restart again: nothing to do, no new backup, and the summary counts the pair once
+    assert AB.resume(out, run, {"budget": "cpu"}) == {("fixture", "case-01")}
+    assert len(list(tmp_path.glob("re2.jsonl.bak-*"))) == 1
+    assert "fixture cpu: 1 pairs" in AB.summarise(out)
+
+
+def test_resume_checks_every_budget_and_every_m(tmp_path: Path, fixed_commit: None) -> None:
+    run = ident()  # RE2 by default runs both budgets
+    out = tmp_path / "re2.jsonl"
+    write(out, [re2_row("case-01", "cpu", m, run) for m in ("limits", "free")])
+    assert AB.resume(out, run, {}) == set()  # the sims pair is missing
+    six = dict(AB.run_identity("RE6", ["fixture"], None, "geometric", {"ms": "2,3,8"}))
+    rows = [{"exp": "RE6", "set": "fixture", "id": "case-01", "mode": "free", "M": m,
+             "status": "impossible" if m < 3 else "run", "producers": {}, "run": six}
+            for m in (2, 3)]  # fmt: skip
+    out6 = tmp_path / "re6.jsonl"
+    write(out6, rows)
+    assert AB.resume(out6, six, {"ms": "2,3,8"}) == set()  # M = 8 is missing
+    write(out6, [*rows, {**rows[1], "M": 8}])
+    assert AB.resume(out6, six, {"ms": "2,3,8"}) == {("fixture", "case-01")}  # failures count
+
+
+def test_resume_refuses_bad_data_and_keeps_it(tmp_path: Path, fixed_commit: None) -> None:
+    run = ident(budget="cpu")
+    out = tmp_path / "re2.jsonl"
+    a, b = (re2_row("case-01", "cpu", m, run) for m in ("limits", "free"))
+    for rows, words in (
+        ([a, b, a], "identical duplicate"),
+        ([a, b, {**a, "producers": {}}], "conflicting duplicate"),
+        ([a, b, {**a, "budget": "sims"}], "that this run does not make"),
+    ):
+        text = write(out, rows)
+        with pytest.raises(ValueError, match=words):
+            AB.resume(out, run, {"budget": "cpu"})
+        assert out.read_text() == text  # nothing touched
+    text = write(out, [a]) + "{not json\n" + json.dumps(b) + "\n"
+    out.write_text(text)
+    with pytest.raises(ValueError, match="line 2 is not valid JSON"):
+        AB.resume(out, run, {"budget": "cpu"})
+    assert out.read_text() == text
+    # a write cut off mid-line (a crash): the unfinished line and its half pair are redone
+    write(out, [a], tail=json.dumps(b)[:40])
+    assert AB.resume(out, run, {"budget": "cpu"}) == set() and out.read_text() == ""
+
+
+def test_resume_refuses_records_from_another_run(
+    tmp_path: Path, fixed_commit: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = ident(budget="cpu")
+    out = tmp_path / "re2.jsonl"
+    rows = [re2_row("case-01", "cpu", m, run) for m in ("limits", "free")]
+    for other, words in (
+        ({**run, "commit": "def5678"}, "commit: 'def5678' on file, 'abc1234' now"),
+        (ident(budget="cpu", sims="64"), "options"),
+        ({**run, "sets": ["fixture", "more"]}, "sets"),
+        ({**run, "costs_sha256": "0" * 64}, "costs_sha256"),
+        (None, "they predate run identities"),
+    ):
+        text = write(out, [{**r, "run": other} for r in rows])
+        with pytest.raises(ValueError, match=words):
+            AB.resume(out, run, {"budget": "cpu"})
+        assert out.read_text() == text
+    # the defaults are written out, so a run that names them is the same run
+    assert ident(budget="cpu", sims="256") == run
+    # uncommitted code cannot resume: two dirty trees share one commit label
+    write(out, rows)
+    monkeypatch.setattr(AB, "commit", lambda: "abc1234+dirty")
+    with pytest.raises(ValueError, match="uncommitted changes"):
+        AB.resume(out, {**run, "commit": "abc1234+dirty"}, {"budget": "cpu"})
+
+
+def test_write_problem_refuses_a_wrong_group(tmp_path: Path) -> None:
+    want = AB.expected_rows("RE2", {"budget": "cpu"})
+    out = tmp_path / "re2.jsonl"
+    with pytest.raises(RuntimeError, match="expected"):
+        AB.write_problem(out, [{"id": "x", "budget": "cpu", "mode": "limits"}], want, {})
+    assert not out.exists()
+
+
+def test_main_runs_only_what_is_missing(
+    tmp_path: Path, fixed_commit: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tasks = [{"set": "fixture", "id": f"case-0{i}", "instance": ""} for i in (1, 2)]
+    ran: list[str] = []
+
+    def fake_run(args: tuple[str, dict[str, Any]]) -> list[dict[str, Any]]:
+        ran.append(args[1]["id"])
+        rows = [re2_row(args[1]["id"], "cpu", m, {}) for m in ("limits", "free")]
+        return [{k: v for k, v in r.items() if k not in ("commit", "run")} for r in rows]
+
+    class SerialPool:  # no worker processes: the stubs live in this one
+        def __init__(self, *args: Any) -> None:
+            pass
+
+        def __enter__(self) -> SerialPool:
+            return self
+
+        def __exit__(self, *args: Any) -> None:
+            pass
+
+        def imap_unordered(self, fn: Any, items: list[Any]) -> Any:
+            return map(fn, items)
+
+    monkeypatch.setattr(AB, "problems", lambda exp, sets, limit: tasks)
+    monkeypatch.setattr(AB, "_run", fake_run)
+    monkeypatch.setattr(AB, "Pool", SerialPool)
+    out = tmp_path / "re2.jsonl"
+    run = ident(budget="cpu")
+    write(out, [re2_row("case-01", "cpu", "limits", run)]
+          + [re2_row("case-02", "cpu", m, run) for m in ("limits", "free")])  # fmt: skip
+    argv = ["exp=RE2", "sets=fixture", "budget=cpu", f"out={out}"]
+    AB.main(argv)
+    assert ran == ["case-01"]  # the half pair only
+    recs, _ = AB.read_records(out)
+    assert sorted((r["id"], r["mode"]) for r in recs) == [
+        ("case-01", "free"), ("case-01", "limits"), ("case-02", "free"), ("case-02", "limits")
+    ]  # fmt: skip
+    AB.main(argv)
+    assert ran == ["case-01"]  # complete: no more work

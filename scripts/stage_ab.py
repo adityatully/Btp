@@ -45,7 +45,9 @@ Costs are `configs/costs/geometric.yaml` unless `costs=` names another file.
     uv run python scripts/stage_ab.py summary=outputs/stage_ab/re2.jsonl
 
 Arguments are key=value: `exp`, `sets`, `limit=N` problems per set, `workers`, `out` (records
-are appended; problems already in `out` are skipped, so a stopped run resumes), `costs`,
+are appended; a problem with all its rows in `out` is skipped, so a stopped run resumes with
+the same command; a different run, uncommitted code or damaged records stop it, see
+`resume`), `costs`,
 `budget` (RE2: `cpu,sims`), `seconds` and `sims` (override method-v3's for light trials only;
 recorded), `exact_seconds` (RE4, default 60), `search=0` (RE4, RE6: no search), `methods`
 (RE5, default all), `ms` (RE6, default 2-10).
@@ -55,6 +57,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import shutil
 import subprocess
 import sys
 import time
@@ -498,8 +502,147 @@ def _run(args: tuple[str, dict[str, Any]]) -> list[dict[str, Any]]:
     return [{**base, **r} for r in found]
 
 
-def _key(r: dict[str, Any]) -> tuple[Any, ...]:
-    return (r["exp"], r["set"], r["id"])
+# --------------------------------------------------------------------------- records and resume
+#
+# One JSON line per record; a problem gives one record (RE3-RE5), one per mode (RE1), per
+# budget and mode (RE2) or per M (RE6). A problem counts as done only when ALL its expected
+# rows are on file. Every record carries the identity of the run that made it (`run`); a
+# restart must match it exactly. Safe to change between restarts: `workers` (and nothing
+# else; `out` names the file itself).
+
+
+def _row(r: dict[str, Any]) -> tuple[Any, ...]:
+    """Which of a problem's records `r` is."""
+    return (r.get("budget"), r.get("mode"), r.get("M"))
+
+
+def expected_rows(exp: str, opts: dict[str, str]) -> set[tuple[Any, ...]]:
+    """The rows one problem must have for `exp` with these options."""
+    if exp == "RE1":
+        return {(None, "limits", None), (None, "free", None)}
+    if exp == "RE2":
+        budgets = opts.get("budget", "cpu,sims").split(",")
+        return {(b, mode, None) for b in budgets for mode in ("limits", "free")}
+    if exp == "RE6":
+        return {(None, "free", int(m)) for m in opts.get("ms", RE6_MS).split(",")}
+    return {(None, "free", None)}
+
+
+def effective_options(exp: str, opts: dict[str, str]) -> dict[str, str]:
+    """`opts` with every default this experiment uses written out, so that a later change of
+    a default cannot pass for the same run."""
+    eff = dict(opts)
+    if exp != "RE1":
+        eff.setdefault("sims", str(METHOD_V3.sims))
+        eff.setdefault("seconds", str(METHOD_V3.seconds))
+    defaults = {
+        "RE2": {"budget": "cpu,sims", "sims_cap_seconds": str(SIMS_CAP_SECONDS)},
+        "RE4": {"exact_seconds": "60", "search": "1"},
+        "RE5": {"methods": "all"},
+        "RE6": {"ms": RE6_MS, "search": "1", "per_set": str(RE6_PER_SET)},
+    }
+    for k, v in defaults.get(exp, {}).items():
+        eff.setdefault(k, v)
+    return eff
+
+
+def run_identity(
+    exp: str, sets: list[str], limit: int | None, costs: str, opts: dict[str, str]
+) -> dict[str, Any]:
+    """Everything that can change a result: code, experiment, inputs, costs (by content),
+    options with their defaults."""
+    cost_file = ROOT / "configs/costs" / f"{costs}.yaml"
+    return {
+        "commit": commit(),
+        "exp": exp,
+        "sets": list(sets),
+        "limit": limit,
+        "costs": costs,
+        "costs_sha256": hashlib.sha256(cost_file.read_bytes()).hexdigest(),
+        "options": effective_options(exp, opts),
+    }
+
+
+def read_records(path: Path) -> tuple[list[dict[str, Any]], str | None]:
+    """The records in `path` and the unfinished last line, if any (a write cut off before its
+    newline, e.g. a crash). Any other line that is not JSON is an error: the file was edited
+    or damaged, and nothing guesses what it meant. Duplicate rows are an error too."""
+    lines = path.read_text().split("\n")
+    tail = lines.pop()  # "" when the file ends with a newline
+    recs = []
+    for no, line in enumerate(lines, 1):
+        if not line.strip():
+            continue
+        try:
+            recs.append(json.loads(line))
+        except json.JSONDecodeError as e:
+            raise ValueError(
+                f"{path}: line {no} is not valid JSON ({e}) and is not the last line, so it is "
+                f"not an interrupted write; the file was edited or damaged"
+            ) from None
+    seen: dict[tuple[Any, ...], int] = {}
+    for i, r in enumerate(recs):
+        key = (r.get("exp"), r.get("set"), r.get("id"), *_row(r))
+        if key in seen:
+            same = "identical" if recs[seen[key]] == r else "conflicting"
+            raise ValueError(f"{path}: {same} duplicate records for {key}")
+        seen[key] = i
+    return recs, (tail if tail.strip() else None)
+
+
+def resume(path: Path, identity: dict[str, Any], opts: dict[str, str]) -> set[tuple[str, str]]:
+    """The (set, id) of every problem `path` already holds in full. Refuses (before anything
+    is written) records from another run, or any resume from uncommitted code. Incomplete
+    problems and an unfinished last line are dropped from `path` to be run again, after the
+    original file is copied to `<out>.bak-<time>` (nothing is lost)."""
+    if not path.exists():
+        return set()
+    recs, tail = read_records(path)
+    if recs and identity["commit"].endswith("+dirty"):
+        raise ValueError(
+            f"{path}: holds records, and the code has uncommitted changes ({identity['commit']}"
+            f"), so they cannot be shown to come from the same code; commit, or use a new out"
+        )
+    for r in recs:
+        if r.get("run") != identity:
+            theirs = r.get("run")
+            diff = (
+                "they predate run identities"
+                if theirs is None
+                else ", ".join(
+                    f"{k}: {theirs.get(k)!r} on file, {v!r} now"
+                    for k, v in identity.items()
+                    if theirs.get(k) != v
+                )
+            )
+            raise ValueError(
+                f"{path}: records from another run ({diff}); start a new out file (only "
+                f"`workers` may change between restarts)"
+            )
+    want = expected_rows(identity["exp"], opts)
+    rows: dict[tuple[str, str], set[tuple[Any, ...]]] = defaultdict(set)
+    for r in recs:
+        rows[(r["set"], r["id"])].add(_row(r))
+    for key, have in rows.items():
+        if not have <= want:
+            raise ValueError(f"{path}: problem {key} has rows {sorted(map(str, have - want))} "
+                             f"that this run does not make")  # fmt: skip
+    done = {key for key, have in rows.items() if have == want}
+    partial = sorted(key for key in rows if key not in done)
+    if partial or tail is not None:
+        backup = path.with_name(f"{path.name}.bak-{time.strftime('%Y%m%dT%H%M%S')}")
+        shutil.copy2(path, backup)
+        kept = [r for r in recs if (r["set"], r["id"]) in done]
+        tmp = path.with_name(f"{path.name}.tmp")
+        tmp.write_text("".join(json.dumps(r) + "\n" for r in kept))
+        os.replace(tmp, path)
+        names = ", ".join(f"{s}/{i}" for s, i in partial)
+        print(
+            f"{path}: {len(partial)} incomplete problems ({names})"
+            f"{' and an unfinished last line' if tail is not None else ''} dropped to run "
+            f"again; the original file is kept as {backup}"
+        )
+    return done
 
 
 def commit() -> str:
@@ -570,7 +713,9 @@ def _method_status(r: dict[str, Any], p: str) -> str | None:
 
 
 def summarise(path: Path) -> str:
-    recs = [json.loads(x) for x in path.read_text().splitlines() if x.strip()]
+    recs, tail = read_records(path)
+    if tail is not None:
+        print(f"{path}: an unfinished last line is left out of the summary", file=sys.stderr)
     if not recs:
         return "no records"
     exp = recs[0]["exp"]
@@ -733,20 +878,37 @@ def main(argv: list[str]) -> None:
     opts = {k: v for k, v in args.items() if k in OPTIONS}
     out = Path(args.get("out", f"outputs/stage_ab/{exp.lower()}.jsonl"))
     out.parent.mkdir(parents=True, exist_ok=True)
-    done = set()
-    if out.exists():
-        done = {_key(json.loads(x)) for x in out.read_text().splitlines() if x.strip()}
-    todo = [t for t in problems(exp, sets, limit) if (exp, t["set"], t["id"]) not in done]
-    stamp = commit()
+    identity = run_identity(exp, sets, limit, costs, opts)
+    done = resume(out, identity, opts)
+    todo = [t for t in problems(exp, sets, limit) if (t["set"], t["id"]) not in done]
+    want = expected_rows(exp, opts)
+    stamp = identity["commit"]
     print(f"{exp}: {len(todo)} problems to run ({len(done)} already in {out}); commit {stamp}")
     with Pool(int(args.get("workers", 1)), _init, (costs, opts)) as pool:
         for recs in pool.imap_unordered(_run, [(exp, t) for t in todo]):
-            with out.open("a") as fh:
-                for r in recs:
-                    r.update(commit=stamp, costs=costs, opts=opts)
-                    fh.write(json.dumps(r) + "\n")
+            write_problem(out, recs, want, {"commit": stamp, "costs": costs, "opts": opts,
+                                            "run": identity})  # fmt: skip
             print(f"{recs[0]['set']} {recs[0]['id']}: done", flush=True)
     print(summarise(out))
+
+
+def write_problem(
+    out: Path, recs: list[dict[str, Any]], want: set[tuple[Any, ...]], stamp: dict[str, Any]
+) -> None:
+    """Append one problem's records in a single write, after checking that they are exactly
+    the expected rows. A crash mid-write leaves an unfinished last line or a problem with
+    rows missing, which `resume` finds and runs again."""
+    rows = [_row(r) for r in recs]
+    if len(set(rows)) != len(rows) or set(rows) != want:
+        raise RuntimeError(
+            f"instance '{recs[0]['id']}': the experiment returned rows {sorted(map(str, rows))}, "
+            f"expected {sorted(map(str, want))}"
+        )
+    text = "".join(json.dumps({**r, **stamp}) + "\n" for r in recs)
+    with out.open("a") as fh:
+        fh.write(text)
+        fh.flush()
+        os.fsync(fh.fileno())
 
 
 if __name__ == "__main__":
