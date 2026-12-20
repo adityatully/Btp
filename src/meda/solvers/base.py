@@ -82,7 +82,11 @@ class PlanBuilder:
         return self.state.droplet(uid).volume
 
     def discard_leftover(self, uid: int) -> None:
-        """Send the droplet to waste if any of it is still on chip."""
+        """Send the droplet to waste if any of it is still on chip. Without a storage limit
+        (D-110) it stays and goes to waste at the end instead: the same cost, and `Discard` is
+        not a legal action there."""
+        if self.instance.chip.storage_capacity is None:
+            return
         if self.state.has_droplet(uid):
             self.do(Discard(uid))
 

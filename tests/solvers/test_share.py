@@ -9,6 +9,7 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
+from meda.core.actions import Discard
 from meda.core.composition import ZERO, Rational
 from meda.core.costs import CostWeights
 from meda.core.dag import MixingDAG, validate
@@ -282,3 +283,25 @@ def test_a_shared_droplet_is_kept_until_its_last_use_in_mrcms_tree() -> None:
         else:
             with pytest.raises(IllegalActionError):
                 _build_tree(b, root)
+
+
+@pytest.mark.parametrize("stage", ["s3_demand", "s4_targets", "s5_storage"])
+def test_without_limits_the_pass_never_discards(stage: str) -> None:
+    """Chip-free problems (D-110): leftovers stay in the pool to the end, no Discard is
+    emitted, and the plan replays and validates with no storage or step limit."""
+    for inst in _stage_draws(stage, 3, seed=7):
+        free = inst.without_execution_limits()
+        plan = share_plan(free, GEOMETRIC)
+        assert plan is not None
+        assert not any(isinstance(a, Discard) for a in plan)
+        assert cost_of(free) <= construction_cost(free), inst.instance_id
+
+
+def test_without_limits_a_third_at_m2_is_approximated() -> None:
+    """1/3 is not reachable with 1:1 mixes; within 1/16 the pass delivers a dyadic droplet."""
+    free = dilution(
+        [(1, 3)], chip("dmfb_m2"), tolerance=Rational.of(1, 16)
+    ).without_execution_limits()
+    plan = share_plan(free, GEOMETRIC)
+    assert plan is not None and not any(isinstance(a, Discard) for a in plan)
+    assert cost_of(free) <= construction_cost(free)

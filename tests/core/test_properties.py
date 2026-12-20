@@ -36,7 +36,8 @@ def test_volume_conservation_and_exact_sums(name: str, seed: int) -> None:
         output += sum(n.volume for n in delta.nodes if n.type is NodeType.OUTPUT)
         on_chip = sum(d.volume for d in nxt.droplets)
         assert taken == on_chip + output + wasted
-        assert len(nxt.droplets) <= inst.chip.storage_capacity
+        cap = inst.chip.storage_capacity
+        assert cap is None or len(nxt.droplets) <= cap
         for d in nxt.droplets:
             assert sum(d.composition.num) == d.composition.den
             assert d.composition.den <= inst.chip.max_denominator

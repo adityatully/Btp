@@ -118,7 +118,8 @@ class ConstructiveCostToFinish:
                 f"{target_id} ({target.composition}) on chip '{instance.chip.name}'. Neither "
                 f"construction can build it: its denominator needs every prime factor <= "
                 f"max_mix_volume {instance.chip.max_mix_volume}, and the split tree needs "
-                f"storage for its depth (storage_capacity {instance.chip.storage_capacity})."
+                f"storage for its depth (storage_capacity {instance.chip.storage_capacity}; "
+                f"None means no limit)."
             )
         if len(self._cache) >= CACHE_LIMIT:
             self._cache.clear()

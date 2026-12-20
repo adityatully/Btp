@@ -1,13 +1,15 @@
 """Legality, transitions and the hand-checked plans of SPEC 17.3 (replayed; search is M5)."""
 
 import re
+from dataclasses import replace
 from typing import Any
 
 import pytest
 
 from meda.core.actions import Action, Discard, Mix, Output, Source
 from meda.core.composition import Composition, Rational
-from meda.core.dag import NodeType
+from meda.core.costs import CostWeights
+from meda.core.dag import DagCheck, MixingDAG, NodeType, validate
 from meda.core.problem import Instance
 from meda.core.rules import (
     IllegalActionError,
@@ -18,7 +20,15 @@ from meda.core.rules import (
     terminal_status,
 )
 from meda.core.state import Droplet, PrepState
-from tests.core.helpers import chip, default_weights, dilution, mixture
+from tests.core.helpers import (
+    ROLLOUT_INSTANCES,
+    chip,
+    default_weights,
+    dilution,
+    load_yaml,
+    mixture,
+    random_rollout,
+)
 
 S, B = Source.reservoir(0), Source.reservoir(1)
 
@@ -226,6 +236,13 @@ ILLEGAL: list[tuple[str, list[Action], Action, dict[str, Any], str]] = [
     ("output out of tolerance", [Mix(S, 1, B, 2)], Output(D(2), 0), {}, "from target 0"),
     ("output target missing", [Mix(S, 1, B, 3)], Output(D(2), 5), {}, "no target 5"),
     ("no such droplet", [], Discard(7), {}, "no droplet with uid 7"),
+    (
+        "discard without storage limit",
+        [Mix(S, 1, B, 1)],
+        Discard(2),
+        {"storage_capacity": None},
+        "no storage limit, so a discard has no use",
+    ),
     ("no such reservoir", [], Mix(Source.reservoir(9), 1, B, 1), {}, "no reservoir 9"),
     (
         "output demand met",
@@ -269,3 +286,74 @@ def test_output_needs_full_droplet_volume() -> None:
     assert Output(D(2), 0) not in legal_actions(state, inst)
     with pytest.raises(IllegalActionError, match="takes 3 units from a droplet of volume 1"):
         apply(state, Output(D(2), 0), inst)
+
+
+# --------------------------------------------------------------------------- D-110
+
+
+def test_no_storage_limit_never_refuses_a_mix_for_room() -> None:
+    inst = dilution([(1, 4)], chip_limits=chip(storage_capacity=None))
+    state, _, _ = replay(inst, [Mix(S, 1, B, k) for k in (1, 2, 3, 4, 5, 6, 7)] * 2)
+    assert len(state.droplets) == 14  # the meda_m8 config holds 10
+    acts = legal_actions(state, inst)
+    assert any(isinstance(a, Mix) for a in acts)
+    assert not any(isinstance(a, Discard) for a in acts)
+
+
+@pytest.mark.parametrize("name", ["no_storage_m8", "no_storage_m2"])
+@pytest.mark.parametrize("seed", range(3))
+def test_no_discards_without_storage_limit(name: str, seed: int) -> None:
+    inst = ROLLOUT_INSTANCES[name]
+    for state, *_ in random_rollout(inst, seed):
+        assert not any(isinstance(a, Discard) for a in legal_actions(state, inst))
+
+
+def test_no_step_limit_closes_only_on_success() -> None:
+    inst = dilution([(1, 4)], step_limit=None, chip_limits=chip(storage_capacity=None))
+    state, _, _ = replay(inst, [Mix(S, 1, B, 1)] * 40)  # past any default step limit
+    assert state.step == 40
+    assert terminal_status(state, inst) is None
+    state, _, _ = apply(state, Mix(S, 1, B, 3), inst)
+    state, _, _ = apply(state, Output(D(42), 0), inst)  # droplets 2..41 are the 1/2s
+    assert terminal_status(state, inst) is TerminalStatus.SUCCESS
+    assert legal_actions(state, inst) == ()
+
+
+def test_quarter_m4_in_one_mix_without_limits() -> None:
+    free = dilution([(1, 4)], chip_limits=chip(max_mix_volume=4)).without_execution_limits()
+    state, cost, deltas = replay(free, [Mix(S, 1, B, 3), Output(D(2), 0)])
+    assert state.is_success and cost.mix_ops == 1
+    assert validate(MixingDAG.from_deltas(free, deltas, cost, "hand"), free).ok
+
+
+def test_no_step_limit_still_reports_dead_ends() -> None:
+    inst = dilution([(1, 2)], chip_limits=chip(max_denominator=1), step_limit=None)
+    assert terminal_status(PrepState.initial(inst), inst) is TerminalStatus.DEAD_END
+
+
+# 7/100 sample at M = 5, one unit (the redesign's worked example, D-110): 1:1 -> 1/2;
+# 1 of 1/2 + 4 B -> 1/10; 1/2 + 1/10 -> 3/10; 4 of 1/10 + 3/10 -> 7/50; 7/50 + B -> 7/100.
+SEVEN_HUNDREDTHS = [
+    Mix(S, 1, B, 1),
+    Mix(D(2), 1, B, 4),
+    Mix(D(2), 1, D(3), 1),
+    Mix(D(3), 4, D(4), 1),
+    Mix(D(5), 1, B, 1),
+    Output(D(6), 0),
+]
+
+
+def test_seven_hundredths_without_limits() -> None:
+    free = dilution([(7, 100)], chip_limits=chip(max_mix_volume=5)).without_execution_limits()
+    state, cost, deltas = replay(free, SEVEN_HUNDREDTHS)
+    assert state.is_success
+    assert cost.reagent_by_fluid == (1, 6)
+    assert (cost.mix_ops, cost.waste_volume) == (5, 6)
+    geometric = CostWeights.from_dict(load_yaml("costs/geometric.yaml"))
+    assert geometric.scalar(cost, free.fluids) == Rational.of(81)
+    dag = MixingDAG.from_deltas(free, deltas, cost, "hand")
+    assert validate(dag, free).ok
+    # Three droplets wait at once after the last mix: legal with no limit, not with S = 2
+    # unless the spent 3/10 is discarded first.
+    tight = replace(free, chip=replace(free.chip, storage_capacity=2), step_limit=30)
+    assert DagCheck.STORAGE in validate(dag, tight).failed_checks

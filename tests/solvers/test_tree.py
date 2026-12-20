@@ -8,7 +8,7 @@ from dataclasses import replace
 
 import pytest
 
-from meda.core.actions import Mix
+from meda.core.actions import Discard, Mix
 from meda.core.composition import ZERO, Composition, Rational, linf_distance
 from meda.core.dag import MixingDAG, validate
 from meda.core.fluids import Fluid, FluidKind
@@ -280,3 +280,20 @@ def test_a_tolerant_target_is_built_at_the_coarsest_reachable_grid() -> None:
     assert min_denominator_within(target.composition, target.tolerance, 256) == 12
     exact = replace(target, tolerance=ZERO)
     assert tree_plan(replace(inst, targets=(exact,))) is None  # 17 > M
+
+
+def test_no_storage_limit_builds_what_an_unreachable_cap_builds() -> None:
+    """With no storage limit (D-110) the recipe search has no cap: the same mixes and cost as
+    under a cap no recipe reaches, minus the discards (a leftover then goes to waste at the
+    end instead, at the same cost)."""
+    for a in range(1, 30, 7):
+        for b in range(1, 30, 9):
+            free = single((a, b, 64 - a - b), 64, 8)
+            free = replace(free, chip=free.chip.without_storage_limit())
+            capped = replace(free, chip=replace(free.chip, storage_capacity=1_000))
+            plan_free, plan_capped = tree_plan(free), tree_plan(capped)
+            assert plan_free is not None and plan_capped is not None
+            assert not any(isinstance(x, Discard) for x in plan_free)
+            assert sum(not isinstance(x, Discard) for x in plan_capped) == len(plan_free)
+            assert replay(free, plan_free)[1] == replay(capped, plan_capped)[1]
+            checked(free)

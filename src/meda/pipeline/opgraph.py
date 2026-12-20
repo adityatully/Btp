@@ -184,4 +184,10 @@ def build_opgraph(
             )
     ops.sort(key=lambda o: o.id)
     cap = platform.storage_capacity or instance.chip.storage_capacity
+    if cap is None:
+        raise ValueError(
+            f"instance '{instance.instance_id}': no storage capacity for the schedule; the "
+            f"instance's chip has none (chip-free sample preparation, D-110), so platform "
+            f"'{platform.name}' must set storage_capacity"
+        )
     return OpGraph(dag.instance_id, tuple(ops), tuple(droplets), cap)

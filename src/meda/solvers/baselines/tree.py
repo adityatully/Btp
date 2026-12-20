@@ -28,6 +28,7 @@ optimum, never a claim about it, and None means "not found", never "infeasible".
 
 from __future__ import annotations
 
+import sys
 import time
 from functools import cache
 from typing import NamedTuple
@@ -273,9 +274,15 @@ class _Search:
         return best
 
 
+def _storage_cap(chip: ChipLimits) -> int:
+    """The recipe search's cap on droplets held at once: the chip's storage limit, or no cap
+    when it has none (D-110; `sys.maxsize` only stands in for infinity in the arithmetic)."""
+    return sys.maxsize if chip.storage_capacity is None else chip.storage_capacity
+
+
 def recipe(chip: ChipLimits, comp: Composition, need: int) -> _Found | None:
     """The tree's recipe for `need` units of `comp` on `chip`, from an empty chip."""
-    found = _Search(chip).find(comp, need, chip.storage_capacity)
+    found = _Search(chip).find(comp, need, _storage_cap(chip))
     return None if found is None else found[0]
 
 
@@ -285,7 +292,7 @@ def build(b: PlanBuilder, comp: Composition, need: int) -> Source | None:
     if comp.den == 1:
         return Source.reservoir(comp.num.index(1))
     search = _Search(b.instance.chip)
-    found = search.find(comp, need, b.instance.chip.storage_capacity)
+    found = search.find(comp, need, _storage_cap(b.instance.chip))
     if found is None:
         return None
     return _emit(b, search, found[1])

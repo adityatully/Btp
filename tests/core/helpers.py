@@ -50,7 +50,7 @@ def dilution(
     demand: int = 1,
     droplet_volume: int = 1,
     tolerance: Rational = ZERO,
-    step_limit: int = 30,
+    step_limit: int | None = 30,
 ) -> Instance:
     """Sample S + buffer B; each target is a sample share `n/d`."""
     targets = tuple(
@@ -65,7 +65,7 @@ def mixture(
     chip_limits: ChipLimits | None = None,
     demand: int = 1,
     tolerance: Rational = ZERO,
-    step_limit: int = 30,
+    step_limit: int | None = 30,
 ) -> Instance:
     targets = tuple(
         Target(i, i, Composition.from_ratio(r), tolerance, 1, demand) for i, r in enumerate(ratios)
@@ -112,6 +112,13 @@ ROLLOUT_INSTANCES = {
         [(1, 1, 1)], chip_limits=chip(allow_same_composition_merge=True), step_limit=12
     ),
     "tolerance": dilution([(1, 3)], tolerance=Rational.of(1, 20), droplet_volume=2, step_limit=12),
+    # No storage limit (D-110); the step limit stays so random rollouts end.
+    "no_storage_m8": mixture(
+        [(2, 1, 1), (1, 1, 2)], chip_limits=chip(storage_capacity=None), demand=2, step_limit=12
+    ),
+    "no_storage_m2": dilution(
+        [(3, 4), (1, 4)], chip_limits=chip("dmfb_m2", storage_capacity=None), step_limit=12
+    ),
 }
 
 
@@ -126,5 +133,12 @@ FINISHING_INSTANCES = {
     ),
     "tolerance": dilution(
         [(1, 3), (2, 3)], tolerance=Rational.of(1, 10), droplet_volume=2, step_limit=60
+    ),
+    "no_storage": dilution(
+        [(1, 2), (1, 4), (3, 4)],
+        chip_limits=chip(storage_capacity=None),
+        demand=2,
+        tolerance=Rational.of(1, 16),
+        step_limit=40,
     ),
 }

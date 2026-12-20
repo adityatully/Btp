@@ -140,6 +140,11 @@ class Encoder:
             fail(f"{inst.num_fluids} fluids > env F_pad {z.f_pad}")
         if len(inst.targets) > z.t_pad:
             fail(f"{len(inst.targets)} targets > env T_pad {z.t_pad}")
+        if inst.chip.storage_capacity is None or inst.step_limit is None:
+            fail(
+                "the env needs a storage limit and a step limit (padding and truncation); "
+                "chip-free problems (D-110) are solved by the solvers, not the env"
+            )
         if inst.chip.storage_capacity > z.n_pad:
             fail(f"storage_capacity {inst.chip.storage_capacity} > env N_pad {z.n_pad}")
         if inst.chip.max_denominator > EXACT_LIMIT:

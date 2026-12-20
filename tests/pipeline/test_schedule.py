@@ -122,6 +122,17 @@ def test_opgraph_rejects_an_invalid_dag() -> None:
         build_opgraph(dag, SHARED, PLATFORM)
 
 
+def test_opgraph_of_a_chip_free_plan_needs_a_platform_storage_capacity() -> None:
+    """A plan made without a storage limit (D-110) is scheduled against the platform's
+    storage; with none on either side the schedule has no capacity to check."""
+    free = SHARED.without_execution_limits()
+    dag = _dag(free, SHARED_PLAN)
+    with pytest.raises(ValueError, match=r"test-dilution.*must set storage_capacity"):
+        build_opgraph(dag, free, PLATFORM)
+    g = build_opgraph(dag, free, replace(PLATFORM, storage_capacity=3))
+    assert g.storage_capacity == 3
+
+
 # ---------------------------------------------------------------- list scheduler
 
 

@@ -112,6 +112,8 @@ class _Builder(PlanBuilder):
             raise IllegalActionError(
                 f"instance '{self.instance.instance_id}': a planned source is no longer on chip"
             )
+        if chip.storage_capacity is None:
+            return  # no storage limit (D-110): leftovers stay in the pool until the end
         consumed = sum(
             1
             for s, take in ((action.a, action.k), (action.b, action.l))

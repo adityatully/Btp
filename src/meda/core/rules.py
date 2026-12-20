@@ -5,6 +5,12 @@ them and `apply` checks with them, so the two can never disagree.
 
 Equivalent actions (same canonical key, e.g. the same Mix on two droplets with equal
 composition and volume) are enumerated once, using the droplet with the smallest uid.
+
+Chip-free sample preparation (D-110): with no storage limit (`chip.storage_capacity` None) no
+mix is refused for room and `Discard` is not a legal action, since a discard only sends a
+leftover to waste earlier at the same cost and so can never make a plan cheaper; leftovers go
+to waste at the end as always. With no step limit (`instance.step_limit` None) actions close
+only when all demand is met.
 """
 
 from __future__ import annotations
@@ -85,7 +91,7 @@ def _mix_violation(
     if a.composition == b.composition and not chip.allow_same_composition_merge:
         return "merges two droplets of equal composition (allow_same_composition_merge off)", None
     consumed = (a.volume == k) + (b.volume == l)
-    if n_droplets - consumed + 1 > chip.storage_capacity:
+    if chip.storage_capacity is not None and n_droplets - consumed + 1 > chip.storage_capacity:
         return f"storage after mix {n_droplets - consumed + 1} > {chip.storage_capacity}", None
     result = mix(a.composition, k, b.composition, l)
     if result.den > chip.max_denominator:
@@ -125,8 +131,12 @@ def _resolve(source: Source, state: PrepState, instance: Instance) -> _Src:
     return _Src(source, d.composition, d.volume, d.dag_node)
 
 
+def _step_limit_reached(state: PrepState, instance: Instance) -> bool:
+    return instance.step_limit is not None and state.step >= instance.step_limit
+
+
 def _actions_closed(state: PrepState, instance: Instance) -> bool:
-    return state.is_success or state.step >= instance.step_limit
+    return state.is_success or _step_limit_reached(state, instance)
 
 
 # --------------------------------------------------------------------------- public API
@@ -168,7 +178,8 @@ def _representatives(state: PrepState, instance: Instance) -> tuple[list[_Src], 
 
 def legal_actions(state: PrepState, instance: Instance) -> tuple[Action, ...]:
     """All legal actions in canonical order: Outputs, then Mixes, then Discards, each sorted by
-    canonical key. Empty once the state is a success or the step limit is reached.
+    canonical key. Empty once the state is a success or the step limit is reached. No Discards
+    without a storage limit (D-110).
 
     Fast path of the `_*_violation` rules (tests check it against a plain enumeration). Actions
     are generated directly in canonical order: sources are visited in canonical key order, and a
@@ -217,7 +228,7 @@ def legal_actions(state: PrepState, instance: Instance) -> tuple[Action, ...]:
                         break
                     if k + l < lo_vol or (same_key and l < k):
                         continue
-                    if n - a_used - (b.volume == l) + 1 > cap:
+                    if cap is not None and n - a_used - (b.volume == l) + 1 > cap:
                         continue
                     den = (k + l) * dd
                     # The reduced denominator divides `den`, so the gcd is only needed above it.
@@ -227,9 +238,10 @@ def legal_actions(state: PrepState, instance: Instance) -> tuple[Action, ...]:
                             continue
                     actions.append(Mix(a.source, k, b.source, l))
 
-    for src in reps:
-        if not src.source.is_reservoir:
-            actions.append(Discard(src.source.index))
+    if cap is not None:
+        for src in reps:
+            if not src.source.is_reservoir:
+                actions.append(Discard(src.source.index))
     return tuple(actions)
 
 
@@ -243,7 +255,7 @@ def check_legal(state: PrepState, action: Action, instance: Instance) -> None:
 
     if state.is_success:
         raise fail("all demand is already met")
-    if state.step >= instance.step_limit:
+    if _step_limit_reached(state, instance):
         raise fail(f"step limit {instance.step_limit} reached")
     if isinstance(action, Mix):
         a = _resolve(action.a, state, instance)
@@ -254,7 +266,12 @@ def check_legal(state: PrepState, action: Action, instance: Instance) -> None:
             _resolve(action.src, state, instance), action.target, state, instance
         )
     elif isinstance(action, Discard):
-        reason = None if state.has_droplet(action.uid) else f"no droplet with uid {action.uid}"
+        if instance.chip.storage_capacity is None:
+            reason = "no storage limit, so a discard has no use (D-110)"
+        elif not state.has_droplet(action.uid):
+            reason = f"no droplet with uid {action.uid}"
+        else:
+            reason = None
     else:
         reason = f"unknown action type {type(action).__name__}"
     if reason is not None:
@@ -333,7 +350,7 @@ def terminal_status(state: PrepState, instance: Instance) -> TerminalStatus | No
     """SUCCESS, TRUNCATED, DEAD_END, or None if the episode continues."""
     if state.is_success:
         return TerminalStatus.SUCCESS
-    if state.step >= instance.step_limit:
+    if _step_limit_reached(state, instance):
         return TerminalStatus.TRUNCATED
     if not legal_actions(state, instance):
         return TerminalStatus.DEAD_END

@@ -68,7 +68,7 @@ def reference_legal_actions(state: PrepState, instance: Instance) -> tuple[Actio
                         mixes.append((mx.canonical_key(state), mx))
 
     discards: list[tuple[CanonicalKey, Action]] = []
-    for src in reps[instance.num_fluids :]:
+    for src in reps[instance.num_fluids :] if chip.storage_capacity is not None else []:
         dc = Discard(src.source.index)
         discards.append((dc.canonical_key(state), dc))
 
