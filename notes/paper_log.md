@@ -1827,6 +1827,29 @@ written here: per instance `ExactSearch(w).search(inst, 60 s)` under the limits,
   with lower bound 67; a seed that does not meet demand is refused; `without_discards` keeps
   the mixes and the cost 81). RE4 (plan 9.5) repeats the tiny run and the e2 set.
 
+### E-127 (2026-12-20) The library search plays the same game as the old script (plan 9.2)
+
+`scripts/search_equivalence.py sims=8 per_set=5 workers=3` at the frozen commit `25ab233`
+(SPEC 0.62), cloud copy (Python 3.13, 4 CPUs), records
+`/mnt/project-files/stage-a-b/records/equivalence.jsonl` (20) and `equivalence.log`. The first 5
+problems of val_s3, val_s4, val_s5 v2 and val_emrcm v1, under their old limits; both sides at 8
+simulations per move, no CPU cap and the finisher's switch pinned to greedy MRCM at every leaf,
+so both are deterministic. Old = `scripts/search_check.py` through the RL environment; library
+= `meda.solvers.search.SearchSolver` on the engine directly.
+
+| Compared per problem | Identical |
+|---|---:|
+| Final plan, action by action | 20 of 20 |
+| Cost | 20 of 20 |
+| Finisher tail, leaves scored, cost after every move, the root's finish | 20 of 20 |
+
+- **Reading.** The pass bar of 9.2 is met: the move into the library changed nothing the
+  search does. Costs ranged from 136 to 1,695. CPU seconds in total: old 5,157, library 4,992
+  (3% less; per problem from 0.1 s to 3,388 s, val_s4-001 the longest at 1,185 leaves).
+- The fix after the check (`0257b65`, D-111 amendment) only touches the plan-length cap
+  without a step limit, which these runs under the limits never reach. The limits can now be
+  switched off in the experiments (RE2, plan 9.5).
+
 ### E-126 (2026-12-08) Published methods on the opening example val_emrcm-0007
 
 For the report's opening example (user asked to compare it with published methods, not our
