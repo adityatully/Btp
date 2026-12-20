@@ -92,6 +92,22 @@ def test_signature_ignores_ids_and_order_but_not_the_graph() -> None:
     assert AB.signature(dag_of(free, share)) != sig  # 216 against 81: another graph
 
 
+def test_signature_tells_which_equal_producer_fed_which_target() -> None:
+    # two equal 1:1 mixes, four targets of the same 1/2: {A, B} from one and {C, D} from the
+    # other is another sharing than {A, C} and {B, D}; renumbering and reordering are not
+    four = dilution([(1, 2)] * 4, step_limit=None)
+
+    def sig(sources: list[int], first: Mix | None = None) -> str:
+        first = first or Mix(S, 1, B, 1)
+        outs = tuple(Output(Source.droplet(d), t) for t, d in enumerate(sources))
+        return str(AB.signature(dag_of(four, (first, Mix(S, 1, B, 1), *outs))))
+
+    ab_cd = sig([2, 2, 3, 3])
+    assert sig([3, 3, 2, 2]) == ab_cd  # the two mixes swapped: the same graph
+    assert sig([2, 2, 3, 3], first=Mix(B, 1, S, 1)) == ab_cd  # inputs in the other order
+    assert sig([2, 3, 2, 3]) != ab_cd  # A with C, B with D
+
+
 def test_re1_records_both_modes_with_validated_graphs() -> None:
     limits, free = AB.re1(SEVEN)
     assert (limits["mode"], free["mode"]) == ("limits", "free")

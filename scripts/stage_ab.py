@@ -107,29 +107,48 @@ NOW: dict[str, Any] = {}  # per worker: weights and options, set by `_init`
 # --------------------------------------------------------------------------- plans
 
 
+def _digest(text: str) -> str:
+    return hashlib.sha1(text.encode()).hexdigest()[:16]
+
+
 def signature(dag: MixingDAG) -> str:
-    """The graph up to node ids and step order: every MIX node by its composition, volume and
-    inputs (each input by the same description and the units drawn), every output by its
-    target and source. Two plans with equal signatures make the same droplets from the same
-    inputs, shared the same way."""
-    nodes = {n.id: n for n in dag.nodes}
+    """The graph up to node ids and step order. Reservoirs, mixes and outputs (waste is left
+    out: a discard does not change what the plan makes) start with their own description
+    (fluid; or composition, volume, target), then every label is refined by the labels of the
+    node's inputs and consumers with the units on each edge, until the classes stop splitting
+    (Weisfeiler-Lehman refinement). Consumers count, so two equal intermediates that feed
+    targets {A, B} and {C, D} differ from ones that feed {A, C} and {B, D}.
+
+    Equal graphs always get equal signatures (renumbered nodes, reordered steps). The reverse
+    holds for every graph this refinement can tell apart, which is not quite all graphs: a
+    "graphs changed" count from it is a lower bound on the true count."""
+    kept = {n.id: n for n in dag.nodes if n.type is not NodeType.WASTE}
     ins: dict[int, list[tuple[int, int]]] = defaultdict(list)
+    outs: dict[int, list[tuple[int, int]]] = defaultdict(list)
     for e in dag.edges:
-        ins[e.dst].append((e.src, e.volume))
-    label: dict[int, str] = {}
-
-    def of(nid: int) -> str:
-        if nid not in label:
-            n = nodes[nid]
-            if n.type is NodeType.RESERVOIR:
-                label[nid] = f"R{n.fluid_id}"
-            else:
-                parts = sorted(f"{of(s)}*{v}" for s, v in ins[nid])
-                label[nid] = f"{n.type.value}({n.composition},{n.volume},{n.target_id};{parts})"
-        return label[nid]
-
-    kept = sorted(of(n.id) for n in dag.nodes if n.type in (NodeType.MIX, NodeType.OUTPUT))
-    return hashlib.sha1("|".join(kept).encode()).hexdigest()[:16]
+        if e.src in kept and e.dst in kept:
+            ins[e.dst].append((e.src, e.volume))
+            outs[e.src].append((e.dst, e.volume))
+    label = {
+        i: f"R{n.fluid_id}"
+        if n.type is NodeType.RESERVOIR
+        else f"{n.type.value}({n.composition},{n.volume},{n.target_id})"
+        for i, n in kept.items()
+    }
+    classes = len(set(label.values()))
+    for _ in range(len(kept)):
+        label = {
+            i: _digest(
+                f"{label[i]}<{sorted(f'{label[s]}*{v}' for s, v in ins[i])}"
+                f">{sorted(f'{label[d]}*{v}' for d, v in outs[i])}"
+            )
+            for i in kept
+        }
+        split = len(set(label.values()))
+        if split == classes:  # refinement only splits classes: stable now
+            break
+        classes = split
+    return _digest("|".join(sorted(label.values())))
 
 
 def plan_record(
