@@ -1,6 +1,16 @@
 # MEDA Design Automation — Codebase Specification
 
-Version 0.61 · 2026-12-19
+Version 0.62 · 2026-12-19
+
+Changes in 0.62 (library search, plan 9.2, D-111): our method (method-v3, D-79) is a library
+solver, `meda.solvers.search.SearchSolver` (10.5), on `core.rules` directly: no environment,
+encoding or network, so chip-free problems can be searched. Same search as
+`scripts/search_check.py` with `bench.METHOD` (flat-prior PUCT, C_PUCT 1.5, 256 simulations per
+move, tree kept across moves, `switch` leaf finisher, first plan, 900 s CPU cap); the options
+experiments rejected are left out. With no step limit the solver caps plan length itself
+(`max_plan_length`, default 4 × the first plan's length) and counts how often it binds.
+`scripts/search_equivalence.py` checks it against the old script under the old limits. The old
+script and every stored result are unchanged.
 
 Changes in 0.61 (chip-free sample preparation, paper log D-110): the sample-preparation problem
 can be posed without the execution limits that the 2026-12-10 review placed in scheduling.
@@ -1961,6 +1971,43 @@ serves as tabular Q's value prior (11.3).
   not one of them: "WSPM incremental" (one droplet per target, leftovers reused in sequence)
   is its nearest relative, but no published method is claimed for it.
 
+### 10.5 Our method: tree search (`search.py`, 0.62, D-111)
+
+`SearchSolver(weights, settings=METHOD_V3)`; `solve(instance, budget)` returns a `SolveResult`
+(status `feasible` with the cheapest whole plan seen, replayed and validated, or `infeasible`
+if none was seen); `run(instance)` returns a `SearchReport` with the plan, its exact cost, the
+improvement trace (CPU seconds, cost), leaves, the moves played, whether the CPU cap stopped it,
+the first plan and the root's finish (D-79's novelty check), the finisher's mode and timings,
+and the plan-length cap and its hits. `budget.max_seconds` replaces the CPU cap; `max_nodes`
+is refused (the search has no node budget).
+
+`SearchSettings` (method-v3 defaults, `METHOD_V3`): `sims` 256 per move, `seconds` 900 (CPU
+time of the process, D-78; None = no cap), `first_plan` true, `switch_mean` 20 s,
+`switch_min_leaves` 3, `tier_share` 0.5 (the `switch` finisher, D-75 and D-74), and
+`max_plan_length` (None: `PLAN_LENGTH_FACTOR` 4 × the first plan's length; used only without a
+step limit), `mrcm` true (false: the plain sharing pass at every leaf, the ablation without
+MRCM's tree for RE3; not method-v3).
+
+The search (as `search_check.Search` with a flat prior):
+- One tree per real move, kept across moves; after `sims` simulations the most visited child is
+  played. Selection by PUCT, `q + C_PUCT × prior × sqrt(N + 1) / (1 + n)`, prior flat over the
+  legal actions (5.6, canonical order), ties to the first candidate; an unvisited child's q is
+  its parent's value.
+- A new node is terminal on success (value from its plan cost), truncation or dead end (value
+  -1), checked in the engine's order (5.8). Otherwise the leaf finisher completes the plan from
+  it; value `max(-1, (c0 - total) / c0)`, total = exact cost so far + the finish's cost, `c0`
+  the root's total (its own finish). Every success and every finish that fits the step limit
+  (or the solver's plan-length cap) is offered as an answer; the cheapest is kept.
+- Leaf finisher `SwitchFinish`: the sharing pass from the current state with MRCM's tree as an
+  extra recipe, chosen greedily (`finish_from(..., lookahead=0, mrcm=cache)`), until MRCM's leaf
+  finishes (the root's left out) average more than `switch_mean` seconds over at least
+  `switch_min_leaves`; then `TieredFinish`: the plain pass at every leaf and greedy MRCM as well
+  while it has used at most `tier_share` of the time. `switch_mean = inf` pins greedy MRCM and,
+  with `seconds = None`, makes a run deterministic.
+- Without a step limit, a node at the plan-length cap that has not met all demand is a dead end
+  for the search, and a finish that would pass the cap is not an answer (`cap_hits` counts
+  both). This is a search budget, not a rule of the problem, and is reported.
+
 ---
 
 ## 11. Agents (`meda.agents`)
@@ -2215,6 +2262,8 @@ be able to leave it: it is not optimal everywhere, even on stage 1 (E-19).
    keeps returns near unit (0.01 under `costs/geometric`).
 
 ### 11.5 Reserved: search (`mcts/`, milestone 9)
+*Since 0.62 the search without a network is a solver (10.5); this section is the network
+version, which experiments rejected (paper log D-105).*
 AlphaZero-style MCTS (PUCT) using the PPO network's policy and value, on `core.apply` (pure,
 so trees can be expanded without copying envs). Trained by making the policy match search visit
 counts. Not built now; keep `core` pure so it can be added without refactoring.

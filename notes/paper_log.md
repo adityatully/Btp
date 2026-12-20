@@ -1650,6 +1650,35 @@ Format: date · decision · alternatives considered · why · evidence.
   `imitation_check.SearchTargets`; both pass run alone); `test_tvoda::test_fig_9_no_worse_than_the_paper`
   fails on 95ace02 too (drawn units (10, 7), the test expects (9, 8)), not touched here.
 
+- **D-111 (2026-12-19) Our method as a library solver (plan 9.2; SPEC 0.62).** method-v3
+  (D-79, D-83) moves out of `scripts/search_check.py`, where it ran through the RL environment
+  (observations padded to the storage limit, so it could not search a chip-free problem), into
+  `meda.solvers.search.SearchSolver` on `core.rules` directly. Kept exactly: flat-prior PUCT,
+  C_PUCT 1.5, 256 simulations per move, the tree kept across moves, ties to the first candidate,
+  value `max(-1, (c0 - total) / c0)` with `c0` the root's own finish, an unvisited child valued
+  at its parent's value, the `switch` leaf finisher (D-75: greedy MRCM until MRCM's leaf
+  finishes average over 20 s across at least 3 leaves, then the tiered finisher with share 0.5),
+  the first plan (D-79) and the 900 s CPU cap (process time, D-78). Left out: the options
+  experiments rejected (network prior or value, expert iteration, planner jumps, extra passes,
+  the other finishers; D-105). The old script and every stored result stay unchanged.
+  New, because the step limit is gone: without one the search could always mix again (a buffer
+  dilution never runs out), so the solver caps plan length itself, a solver setting and not a
+  problem rule: `max_plan_length`, default 4 x the first plan's length. A node at the cap that
+  has not met all demand is a dead end for the search, a finish that would pass it is not an
+  answer, and `cap_hits` counts both, so RE2 shows whether it binds. Why 4 x: on the RE1 sets
+  the old step limits were 2.0 to 9.1 times the planner's plan length (median 3.2, 282
+  problems), so the cap is looser than the old limit on most problems and tighter on some.
+  Alternatives: a fixed number (does not scale with the problem), the old step limit (a chip
+  rule the redesign removes), no cap (unbounded depth). Also new: `mrcm=False` puts the plain
+  sharing pass at every leaf, only for RE3's ablation (not method-v3); `solve` reports wall
+  time in `SolveResult.wall_time` while the budget stays CPU time. Pass bar fixed in advance
+  (plan 9.2): under the old limits, with a fixed number of simulations and the switch pinned,
+  the same plan, cost, finish tail, leaves, trace costs and root finish as the old script on
+  20 validation problems (`scripts/search_equivalence.py`). Tests:
+  `tests/solvers/test_search.py` (14), including 7/100 at M = 5 (with and without the limits,
+  81 <= cost < 216, the planner's first plan) and the old script's plan on val_s4_v2's first
+  problem at 4 simulations.
+
 ## 4. Experiments and results
 
 ### E-126 (2026-12-08) Published methods on the opening example val_emrcm-0007
