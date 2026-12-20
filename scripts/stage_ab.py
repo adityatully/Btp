@@ -566,24 +566,34 @@ def summarise(path: Path) -> str:
                 if gaps:
                     parts.append(f"{p} mean gap {mean(gaps):.4f}, max {max(gaps):.4f}")
             # the free optimum against a PROVED optimum under the limits (this run's, or the
-            # one on record); a timed-out run's incumbent is not an optimum
+            # one on record); a timed-out run's incumbent is not an optimum. Dropping the limits
+            # only adds plans, so "above" means a bug and is printed by name, never folded in.
             below = equal = unproved = 0
+            above: list[str] = []
             for r in rs:
                 if r["producers"]["exact"].get("status") != "optimal":
                     continue
                 limits = _proved_under_limits(r["limits_exact"])
+                free = Rational.parse(r["producers"]["exact"]["exact"])
                 if limits is None:
                     unproved += 1
-                elif Rational.parse(r["producers"]["exact"]["exact"]) < limits:
+                elif free < limits:
                     below += 1
-                else:
+                elif free == limits:
                     equal += 1
+                else:
+                    above.append(r["id"])
             lim_opt = sum(r["limits_exact"]["status"] == "optimal" for r in rs)
             parts.append(
                 f"this run certified {lim_opt} under the limits; of the {opt} certified chip-free, "
                 f"the free optimum is below the proved optimum under the limits on {below}, "
                 f"equal on {equal}, no proved optimum under the limits on {unproved}"
             )
+            if above:
+                parts.append(
+                    f"ABOVE the proved optimum under the limits (a bug) on {len(above)}: "
+                    f"{', '.join(above)}"
+                )
             lines.append("; ".join(parts))
     elif exp == "RE6":
         by_m: dict[int, list[dict[str, Any]]] = defaultdict(list)

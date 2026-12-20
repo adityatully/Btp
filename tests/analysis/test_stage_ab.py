@@ -208,5 +208,11 @@ def test_re4_summary_compares_with_a_proved_optimum_only(tmp_path: Path) -> None
     ]
     path = tmp_path / "re4.jsonl"
     path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    text = AB.summarise(path)
     assert "below the proved optimum under the limits on 1, equal on 1, no proved optimum under " \
-        "the limits on 1" in AB.summarise(path)  # fmt: skip
+        "the limits on 1" in text  # fmt: skip
+    assert "ABOVE" not in text
+    # a free optimum above a proved optimum under the limits is impossible: named, not "equal"
+    rows.append(rec("d", {"status": "optimal", "cost": "75", "on_record": None}))
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    assert "ABOVE the proved optimum under the limits (a bug) on 1: d" in AB.summarise(path)
