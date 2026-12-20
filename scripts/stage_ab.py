@@ -1,0 +1,622 @@
+"""Stage A experiments RE1-RE6 (plan 9.5; D-110): the planner and the search with and without
+the chip's execution limits, where the savings come from, certified optima, the published
+methods, and the mixer size M. RE7, the graph report, is `scripts/graph_report.py` run on these
+records. RE1-RE7 are the internal plan's E1-E7 (renamed: Track 2 already has E1-E3).
+
+Every plan is replayed by the engine and its DAG validated (rule 7) before it counts; each
+record stores the problem as run (`problem`: chip-free, or at RE6's M), the DAGs (`dags`, for
+RE7), the exact costs under the run's costs, and the commit the run was made on (`+dirty` if
+the tree had uncommitted changes). `mode` is `limits` (the
+problem as stored: storage limit and step limit) or `free` (`without_execution_limits()`).
+Costs are `configs/costs/geometric.yaml` unless `costs=` names another file.
+
+- **RE1** planner, limits vs free (sets: `RE1_SETS`). The plain sharing pass in both modes.
+  Read: per set, how many graphs change (dependencies and volumes: `signature`, not only the
+  cost), how many costs go down or up, the summed and mean cost ratio free / limits. Light.
+- **RE2** search, limits vs free (same sets). Our method (`SearchSolver`, method-v3) in both
+  modes at `budget=cpu` (method-v3 as frozen: 256 simulations per move, 900 s CPU cap) and
+  `budget=sims` (256 simulations per move, no CPU cap: equal simulations). Read: as RE1, plus
+  leaves, CPU time and how often the cap stopped the search, to tell lost quality from an
+  easier or harder search. **Workstation.**
+- **RE3** where the savings come from, free (same sets): the cheapest construction (no
+  sharing), the plain sharing pass, our method, and our method without MRCM's tree at the
+  leaves (`search_plain`). Read: mean ratio of each to the construction. Search: workstation.
+- **RE4** certified optima and gaps, free (`tiny` = `tiny_exact_v1`, `e2` = the 223 small
+  problems of Track 2 E2 with an optimum proved under their limits). Per problem: the exact
+  optimum under the limits (fresh, `exact_seconds`), the root lower bound, exact search free
+  seeded with that optimum (discards dropped) and the plain pass's plan; status `optimal` or a
+  proved interval [L, U]; the plain pass and our method free, with gaps (cost - L) / L.
+- **RE5** published methods vs our method, free (sets: `RE5_SETS`). Every published method of
+  `bench.PUBLISHED` on the free problem (a method that declines records why) and our method.
+  **Workstation.**
+- **RE6** the mixer size M from 2 to 10, free, on `RE6_PER_SET` problems of each of
+  `RE6_SETS`: the plain pass (and our method unless `search=0`): cost, mixes, waste, time; a
+  problem no plan reaches at that M (a target's denominator needs a prime above M, or its
+  droplet is larger than M) is recorded as such. Search: workstation.
+
+    OMP_NUM_THREADS=1 uv run python scripts/stage_ab.py exp=RE1 workers=4 \
+        out=outputs/stage_ab/re1.jsonl
+    OMP_NUM_THREADS=1 uv run python scripts/stage_ab.py exp=RE2 workers=30 \
+        out=outputs/stage_ab/re2.jsonl
+    uv run python scripts/stage_ab.py summary=outputs/stage_ab/re2.jsonl
+
+Arguments are key=value: `exp`, `sets`, `limit=N` problems per set, `workers`, `out` (records
+are appended; problems already in `out` are skipped, so a stopped run resumes), `costs`,
+`budget` (RE2: `cpu,sims`), `seconds` and `sims` (override method-v3's for light trials only;
+recorded), `exact_seconds` (RE4, default 60), `search=0` (RE4, RE6: no search), `methods`
+(RE5, default all), `ms` (RE6, default 2-10).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import subprocess
+import sys
+import time
+from collections import defaultdict
+from collections.abc import Callable
+from dataclasses import replace
+from multiprocessing import Pool
+from pathlib import Path
+from statistics import mean
+from typing import Any
+
+import yaml
+
+from meda.core.actions import Action
+from meda.core.composition import Rational
+from meda.core.costs import CostWeights
+from meda.core.dag import MixingDAG, NodeType, validate
+from meda.core.fluids import FluidKind
+from meda.core.problem import Instance
+from meda.core.rules import IllegalActionError, replay
+from meda.core.state import PrepState
+from meda.generators.benchmark_io import BenchmarkSet
+from meda.solvers.base import SolveBudget, without_discards
+from meda.solvers.baselines.share import share_plan
+from meda.solvers.exact_search import ExactSearch, SearchStats, fluid_bound_heuristic
+from meda.solvers.fallback import cheapest_construction
+from meda.solvers.search import METHOD_V3, SearchSettings, SearchSolver
+
+ROOT = Path(__file__).resolve().parents[1]
+RE1_SETS = ("val_s3_v2", "val_s4_v2", "val_s5_v2", "heldout_combo_v2", "val_emrcm_v1")
+RE4_SETS = ("tiny", "e2")
+RE5_SETS = (
+    "test_s1_v1",
+    "test_s2_v1",
+    "test_s3_v1",
+    "test_s4_v1",
+    "test_s5_v1",
+    "test_heldout_v1",
+    "test_emrcm_v1",
+    "litbench_paper_v1",
+)
+RE6_SETS = ("val_s1_v2", "val_s2_v2", "val_s3_v2", "val_s4_v2", "val_s5_v2")
+RE6_PER_SET = 8
+CLOCK = time.process_time
+OPTIONS = ("budget", "seconds", "sims", "exact_seconds", "search", "methods", "ms")
+NOW: dict[str, Any] = {}  # per worker: weights and options, set by `_init`
+
+
+# --------------------------------------------------------------------------- plans
+
+
+def signature(dag: MixingDAG) -> str:
+    """The graph up to node ids and step order: every MIX node by its composition, volume and
+    inputs (each input by the same description and the units drawn), every output by its
+    target and source. Two plans with equal signatures make the same droplets from the same
+    inputs, shared the same way."""
+    nodes = {n.id: n for n in dag.nodes}
+    ins: dict[int, list[tuple[int, int]]] = defaultdict(list)
+    for e in dag.edges:
+        ins[e.dst].append((e.src, e.volume))
+    label: dict[int, str] = {}
+
+    def of(nid: int) -> str:
+        if nid not in label:
+            n = nodes[nid]
+            if n.type is NodeType.RESERVOIR:
+                label[nid] = f"R{n.fluid_id}"
+            else:
+                parts = sorted(f"{of(s)}*{v}" for s, v in ins[nid])
+                label[nid] = f"{n.type.value}({n.composition},{n.volume},{n.target_id};{parts})"
+        return label[nid]
+
+    kept = sorted(of(n.id) for n in dag.nodes if n.type in (NodeType.MIX, NodeType.OUTPUT))
+    return hashlib.sha1("|".join(kept).encode()).hexdigest()[:16]
+
+
+def plan_record(
+    inst: Instance, name: str, plan: tuple[Action, ...] | None, seconds: float
+) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """(stats, DAG dict) of a plan, replayed and validated; (no-plan stats, None) without one."""
+    if plan is None:
+        return {"cost": None, "seconds": round(seconds, 3)}, None
+    _, totals, deltas = replay(inst, plan)
+    dag = MixingDAG.from_deltas(inst, deltas, totals, name)
+    validate(dag, inst).raise_if_invalid()
+    cost = NOW["weights"].scalar(totals, inst.fluids)
+    units = {
+        k.name.lower(): sum(totals.reagent_by_fluid[f.id] for f in inst.fluids if f.kind is k)
+        for k in FluidKind
+    }
+    return {
+        "cost": float(cost),
+        "exact": str(cost),
+        **units,
+        "mixes": totals.mix_ops,
+        "waste": totals.waste_volume,
+        "steps": len(plan),
+        "signature": signature(dag),
+        "seconds": round(seconds, 3),
+    }, dag.to_dict()
+
+
+def _first(made: tuple[tuple[Action, ...], Any] | None) -> tuple[Action, ...] | None:
+    return None if made is None else made[0]
+
+
+def timed(
+    make: Callable[..., tuple[Action, ...] | None], *args: Any
+) -> tuple[tuple[Action, ...] | None, float]:
+    """`make(*args)` and the CPU seconds it took."""
+    t0 = CLOCK()
+    plan = make(*args)
+    return plan, CLOCK() - t0
+
+
+def search_settings(budget: str = "cpu", **extra: Any) -> SearchSettings:
+    s = METHOD_V3
+    if budget == "sims":
+        s = replace(s, seconds=None)
+    if "sims" in NOW["opts"]:
+        s = replace(s, sims=int(NOW["opts"]["sims"]))
+    if "seconds" in NOW["opts"] and budget == "cpu":
+        s = replace(s, seconds=float(NOW["opts"]["seconds"]))
+    return replace(s, **extra)
+
+
+def run_search(inst: Instance, settings: SearchSettings, name: str = "search") -> dict[str, Any]:
+    report = SearchSolver(NOW["weights"], settings).run(inst)
+    st, dag = plan_record(inst, name, report.plan, report.seconds)
+    st.update(
+        leaves=report.leaves,
+        capped=report.capped,
+        played_to_end=report.played_to_end,
+        trace=report.trace,
+        tail=report.tail,
+        plan_length_cap=report.plan_length_cap,
+        cap_hits=report.cap_hits,
+        finish_mode=report.finish_mode,
+        switched_at=report.switched_at,
+        first_cost=None if report.first is None else float(report.first[1]),
+        settings={f: getattr(settings, f) for f in SearchSettings.__dataclass_fields__},
+    )
+    return {"stats": st, "dag": dag}
+
+
+# --------------------------------------------------------------------------- experiments
+
+
+def re1(inst: Instance) -> list[dict[str, Any]]:
+    out = []
+    for mode, problem in (("limits", inst), ("free", inst.without_execution_limits())):
+        plan, secs = timed(share_plan, problem, NOW["weights"])
+        st, dag = plan_record(problem, "share", plan, secs)
+        out.append(
+            {
+                "mode": mode,
+                "problem": problem.to_dict(),
+                "producers": {"share": st},
+                "dags": {"share": dag},
+            }
+        )
+    return out
+
+
+def re2(inst: Instance) -> list[dict[str, Any]]:
+    out = []
+    for budget in NOW["opts"].get("budget", "cpu,sims").split(","):
+        for mode, problem in (("limits", inst), ("free", inst.without_execution_limits())):
+            found = run_search(problem, search_settings(budget))
+            out.append(
+                {
+                    "mode": mode,
+                    "budget": budget,
+                    "problem": problem.to_dict(),
+                    "producers": {"search": found["stats"]},
+                    "dags": {"search": found["dag"]},
+                }
+            )
+    return out
+
+
+def re3(inst: Instance) -> list[dict[str, Any]]:
+    free = inst.without_execution_limits()
+    w = NOW["weights"]
+    producers: dict[str, Any] = {}
+    dags: dict[str, Any] = {}
+    for name, (plan, secs) in (
+        ("construction", timed(lambda: _first(cheapest_construction(free, w)))),
+        ("share", timed(share_plan, free, w)),
+    ):
+        producers[name], dags[name] = plan_record(free, name, plan, secs)
+    for name, settings in (
+        ("search", search_settings()),
+        ("search_plain", search_settings(mrcm=False)),
+    ):
+        found = run_search(free, settings, name)
+        producers[name], dags[name] = found["stats"], found["dag"]
+    return [{"mode": "free", "problem": free.to_dict(), "producers": producers, "dags": dags}]
+
+
+def _status(cost: Rational | None, stats: SearchStats) -> str:
+    """`optimal` when the search finished, or when a budget stopped it with its proved lower
+    bound already at the plan's cost (the interval [L, U] is one point); else `timeout`."""
+    if not stats.stopped:
+        return "optimal"
+    closed = cost is not None and stats.lower_bound is not None and stats.lower_bound >= cost
+    return "optimal" if closed else "timeout"
+
+
+def re4(inst: Instance, known: str | None = None) -> list[dict[str, Any]]:
+    w = NOW["weights"]
+    budget = SolveBudget(max_seconds=float(NOW["opts"].get("exact_seconds", 60)))
+    free = inst.without_execution_limits()
+    t0 = CLOCK()
+    lim_plan, lim_cost, lim_stats = ExactSearch(w).search(inst, budget)
+    limits = {
+        "status": _status(lim_cost, lim_stats),
+        "cost": None if lim_cost is None else str(lim_cost),
+        "lower_bound": None if lim_stats.lower_bound is None else str(lim_stats.lower_bound),
+        "seconds": round(CLOCK() - t0, 3),
+        "on_record": known,
+    }
+    if (
+        known is not None
+        and lim_cost is not None
+        and limits["status"] == "optimal"
+        and abs(float(lim_cost) - float(known)) > 1e-9
+    ):
+        raise RuntimeError(  # rule 9: a fresh optimum that differs from the record is a bug
+            f"instance '{inst.instance_id}': optimum under the limits {lim_cost} differs "
+            f"from the one on record {known} (notes/headroom/records.jsonl)"
+        )
+    seeds = [] if lim_plan is None else [without_discards(inst, lim_plan)]
+    share, share_secs = timed(share_plan, free, w)
+    if share is not None:
+        seeds.append(share)
+    root = fluid_bound_heuristic(w)(PrepState.initial(free), free)
+    t0 = CLOCK()
+    plan, cost, stats = ExactSearch(w).search(free, budget, seeds)
+    secs = CLOCK() - t0
+    lower = cost if not stats.stopped else stats.lower_bound
+    exact_st, exact_dag = plan_record(free, "exact", plan, secs)
+    exact_st.update(
+        status=_status(cost, stats),
+        lower_bound=None if lower is None else str(lower),
+        nodes=stats.nodes_expanded,
+    )
+    producers = {"exact": exact_st}
+    dags = {"exact": exact_dag}
+    producers["share"], dags["share"] = plan_record(free, "share", share, share_secs)
+    if NOW["opts"].get("search", "1") != "0":
+        found = run_search(free, search_settings())
+        producers["search"], dags["search"] = found["stats"], found["dag"]
+    for st in producers.values():
+        if st.get("cost") is not None and lower is not None and lower > 0:
+            c = Rational.parse(st["exact"])
+            if c < lower:  # a plan below a proved bound is a bug (rule 9)
+                raise RuntimeError(f"instance '{inst.instance_id}': cost {c} < bound {lower}")
+            st["gap"] = float(c - lower) / float(lower)  # report only; c and lower stay exact
+    return [
+        {
+            "mode": "free",
+            "problem": free.to_dict(),
+            "root_bound": str(root),
+            "limits_exact": limits,
+            "producers": producers,
+            "dags": dags,
+        }
+    ]
+
+
+def re5(inst: Instance) -> list[dict[str, Any]]:
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import bench
+    from meda.solvers.baselines.paper_graph import NotApplicable, emit
+
+    free = inst.without_execution_limits()
+    methods = NOW["opts"].get("methods")
+    wanted = set(methods.split(",")) if methods else set(bench.PUBLISHED)
+    producers: dict[str, Any] = {}
+    dags: dict[str, Any] = {}
+    for name, make in bench.PUBLISHED.items():
+        if name not in wanted:
+            continue
+        t0 = CLOCK()
+        try:
+            plan = emit(free, make(free))
+            producers[name], dags[name] = plan_record(free, name, plan, CLOCK() - t0)
+        except NotApplicable as e:
+            producers[name] = {"cost": None, "na": str(e)[:200], "seconds": round(CLOCK() - t0, 3)}
+        except (IllegalActionError, ValueError, AssertionError) as e:
+            producers[name] = {"cost": None, "error": f"{type(e).__name__}: {e}"[:200]}
+    found = run_search(free, search_settings())
+    producers["search"], dags["search"] = found["stats"], found["dag"]
+    return [{"mode": "free", "problem": free.to_dict(), "producers": producers, "dags": dags}]
+
+
+def re6(inst: Instance) -> list[dict[str, Any]]:
+    out = []
+    ms = [int(m) for m in NOW["opts"].get("ms", "2,3,4,5,6,7,8,9,10").split(",")]
+    for m in ms:
+        chip = replace(inst.chip, max_mix_volume=m, min_mix_volume=min(inst.chip.min_mix_volume, m))
+        rec: dict[str, Any] = {"mode": "free", "M": m, "producers": {}, "dags": {}}
+        try:
+            problem = replace(inst, chip=chip).without_execution_limits()
+        except ValueError as e:  # e.g. a target droplet larger than any mix at this M
+            out.append({**rec, "unreachable": str(e)[:200]})
+            continue
+        if any(t.droplet_volume > m for t in problem.targets):
+            out.append({**rec, "unreachable": "a target droplet is larger than M"})
+            continue
+        rec["problem"] = problem.to_dict()
+        plan, secs = timed(share_plan, problem, NOW["weights"])
+        rec["producers"]["share"], rec["dags"]["share"] = plan_record(problem, "share", plan, secs)
+        if plan is None:
+            rec["unreachable"] = "the plain pass finds no plan (a denominator needs a prime > M?)"
+        elif NOW["opts"].get("search", "1") != "0":
+            found = run_search(problem, search_settings())
+            rec["producers"]["search"], rec["dags"]["search"] = found["stats"], found["dag"]
+        out.append(rec)
+    return out
+
+
+EXPERIMENTS: dict[str, Callable[..., list[dict[str, Any]]]] = {
+    "RE1": re1,
+    "RE2": re2,
+    "RE3": re3,
+    "RE4": re4,
+    "RE5": re5,
+    "RE6": re6,
+}
+DEFAULT_SETS = {
+    "RE1": RE1_SETS,
+    "RE2": RE1_SETS,
+    "RE3": RE1_SETS,
+    "RE4": RE4_SETS,
+    "RE5": RE5_SETS,
+    "RE6": RE6_SETS,
+}
+
+
+# --------------------------------------------------------------------------- driver
+
+
+def problems(exp: str, sets: list[str], limit: int | None) -> list[dict[str, Any]]:
+    """Each task: set, id, the instance as JSON, and (RE4 `e2`) the optimum on record."""
+    out: list[dict[str, Any]] = []
+    for name in sets:
+        if name == "e2":
+            sys.path.insert(0, str(ROOT / "scripts"))
+            import headroom_share as hs
+
+            recs = [json.loads(x) for x in (ROOT / "notes/headroom/records.jsonl").open()]
+            proved = {r["id"]: r["optimum"] for r in recs if r.get("source") == "e2"}
+            found = []
+            for t in hs.tasks({"e2"}, None):
+                rid = f"{t['rec']['cell']}-{t['rec']['index']}"
+                if proved.get(rid) is None:
+                    continue
+                inst, _, _ = hs.load_task(t)
+                if inst is not None:
+                    found.append({"set": "e2", "id": rid, "instance": inst.to_json(),
+                                  "known": str(proved[rid])})  # fmt: skip
+            out += found[:limit]
+            continue
+        bench = BenchmarkSet.read("tiny_exact_v1" if name == "tiny" else name)
+        insts = bench.instances
+        if exp == "RE6":
+            insts = tuple(sorted(insts, key=lambda i: i.instance_id)[:RE6_PER_SET])
+        out += [{"set": name, "id": i.instance_id, "instance": i.to_json()} for i in insts[:limit]]
+    return out
+
+
+def _init(costs: str, opts: dict[str, str]) -> None:
+    NOW["weights"] = CostWeights.from_dict(
+        yaml.safe_load((ROOT / "configs/costs" / f"{costs}.yaml").read_text())
+    )
+    NOW["opts"] = opts
+
+
+def _run(args: tuple[str, dict[str, Any]]) -> list[dict[str, Any]]:
+    exp, task = args
+    inst = Instance.from_json(task["instance"])
+    fn = EXPERIMENTS[exp]
+    found = fn(inst, task.get("known")) if exp == "RE4" else fn(inst)
+    base = {"exp": exp, "set": task["set"], "id": task["id"]}
+    return [{**base, **r} for r in found]
+
+
+def _key(r: dict[str, Any]) -> tuple[Any, ...]:
+    return (r["exp"], r["set"], r["id"])
+
+
+def commit() -> str:
+    out = subprocess.run(
+        ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, cwd=ROOT
+    ).stdout.strip()
+    dirty = subprocess.run(
+        ["git", "status", "--porcelain", "--untracked-files=no"],
+        capture_output=True,
+        text=True,
+        cwd=ROOT,
+    ).stdout.strip()
+    return out + ("+dirty" if dirty else "")
+
+
+# --------------------------------------------------------------------------- summary
+
+
+def _ratio_lines(
+    pairs: dict[str, list[tuple[dict[str, Any], dict[str, Any]]]], what: str
+) -> list[str]:
+    lines = []
+    for name, ps in sorted(pairs.items()):
+        both = [(a, b) for a, b in ps if a.get("cost") is not None and b.get("cost") is not None]
+        if not both:
+            lines.append(f"{name}: no pair with two plans ({len(ps)} problems)")
+            continue
+        changed = sum(a["signature"] != b["signature"] for a, b in both)
+        lower = sum(b["cost"] < a["cost"] for a, b in both)
+        higher = sum(b["cost"] > a["cost"] for a, b in both)
+        total = sum(b["cost"] for _, b in both) / sum(a["cost"] for a, _ in both)
+        ratio = mean(b["cost"] / a["cost"] for a, b in both)
+        lines.append(
+            f"{name}: {len(both)} pairs; graphs changed {changed}; {what} cheaper {lower}, "
+            f"dearer {higher}; summed cost ratio {total:.4f}, mean {ratio:.4f}"
+        )
+    return lines
+
+
+def summarise(path: Path) -> str:
+    recs = [json.loads(x) for x in path.read_text().splitlines() if x.strip()]
+    if not recs:
+        return "no records"
+    exp = recs[0]["exp"]
+    opts = sorted({json.dumps(r.get("opts", {}), sort_keys=True) for r in recs})
+    lines = [
+        f"{exp}: {len(recs)} records, commits {sorted({r['commit'] for r in recs})}, "
+        f"options {' '.join(opts)}"
+    ]
+    if exp in ("RE1", "RE2"):
+        prod = "share" if exp == "RE1" else "search"
+        by: dict[tuple[str, str, str], dict[str, dict[str, Any]]] = defaultdict(dict)
+        for r in recs:
+            by[(r["set"], r["id"], r.get("budget", ""))][r["mode"]] = r["producers"][prod]
+        pairs: dict[str, list[tuple[dict[str, Any], dict[str, Any]]]] = defaultdict(list)
+        for (name, _, budget), modes in by.items():
+            if "limits" in modes and "free" in modes:
+                pairs[f"{name} {budget}".strip()].append((modes["limits"], modes["free"]))
+        lines += _ratio_lines(pairs, "free")
+        if exp == "RE2":
+            for mode in ("limits", "free"):
+                rs = [r["producers"]["search"] for r in recs if r["mode"] == mode]
+                lines.append(
+                    f"{mode}: mean leaves {mean(r['leaves'] for r in rs):.0f}, mean CPU s "
+                    f"{mean(r['seconds'] for r in rs):.1f}, capped {sum(r['capped'] for r in rs)}"
+                )
+    elif exp in ("RE3", "RE5"):
+        groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        for r in recs:
+            groups[r["set"]].append(r)
+        ref = "construction" if exp == "RE3" else "search"
+        for name, rs in sorted(groups.items()):
+            names = sorted({p for r in rs for p in r["producers"]})
+            parts = []
+            for p in names:
+                both = [
+                    (r["producers"][p]["cost"], r["producers"][ref]["cost"])
+                    for r in rs
+                    if r["producers"].get(p, {}).get("cost") is not None
+                    and r["producers"].get(ref, {}).get("cost") is not None
+                ]
+                if both:
+                    parts.append(f"{p} {mean(a / b for a, b in both):.4f} (n {len(both)})")
+            lines.append(f"{name}: mean cost / {ref}: " + "; ".join(parts))
+    elif exp == "RE4":
+        for name in sorted({r["set"] for r in recs}):
+            rs = [r for r in recs if r["set"] == name]
+            opt = sum(r["producers"]["exact"].get("status") == "optimal" for r in rs)
+            parts = [f"{name}: {len(rs)} problems, {opt} certified chip-free"]
+            for p in ("exact", "share", "search"):
+                gaps = [r["producers"][p]["gap"] for r in rs if "gap" in r["producers"].get(p, {})]
+                if gaps:
+                    parts.append(f"{p} mean gap {mean(gaps):.4f}, max {max(gaps):.4f}")
+            below = sum(
+                1
+                for r in rs
+                if r["producers"]["exact"].get("status") == "optimal"
+                and r["limits_exact"]["cost"] is not None
+                and Rational.parse(r["producers"]["exact"]["exact"])
+                < Rational.parse(r["limits_exact"]["cost"])
+            )
+            parts.append(f"free optimum below the limits' optimum on {below}")
+            lines.append("; ".join(parts))
+    elif exp == "RE6":
+        by_m: dict[int, list[dict[str, Any]]] = defaultdict(list)
+        for r in recs:
+            by_m[r["M"]].append(r)
+        for m, rs in sorted(by_m.items()):
+            ok = [r for r in rs if "unreachable" not in r]
+            parts = [f"M {m}: {len(ok)} of {len(rs)} reachable"]
+            for p in ("share", "search"):
+                st = [r["producers"][p] for r in ok if r["producers"].get(p, {}).get("cost")]
+                if st:
+                    parts.append(
+                        f"{p} mean cost {mean(s['cost'] for s in st):.1f}, "
+                        f"mixes {mean(s['mixes'] for s in st):.2f}, "
+                        f"waste {mean(s['waste'] for s in st):.2f}, "
+                        f"CPU s {mean(s['seconds'] for s in st):.2f}"
+                    )
+            lines.append("; ".join(parts))
+        # paired view: the raw means above are over different problems at each M (a small M
+        # reaches fewer, easier ones), so each M is also compared with the largest M run, on
+        # the problems both reach
+        top = max(by_m)
+        best = {(r["set"], r["id"]): r["producers"] for r in by_m[top] if "unreachable" not in r}
+        for p in ("share", "search"):
+            parts = []
+            for m, rs in sorted(by_m.items()):
+                ratios = [
+                    r["producers"][p]["cost"] / best[(r["set"], r["id"])][p]["cost"]
+                    for r in rs
+                    if "unreachable" not in r
+                    and (r["set"], r["id"]) in best
+                    and r["producers"].get(p, {}).get("cost") is not None
+                    and best[(r["set"], r["id"])].get(p, {}).get("cost") is not None
+                ]
+                if ratios:
+                    parts.append(f"M {m} {mean(ratios):.4f} (n {len(ratios)})")
+            if parts:
+                lines.append(f"{p} mean cost / cost at M {top}, paired: " + "; ".join(parts))
+    return "\n".join(lines)
+
+
+def main(argv: list[str]) -> None:
+    args = dict(a.split("=", 1) for a in argv)
+    unknown = set(args) - {"exp", "sets", "limit", "workers", "out", "costs", "summary", *OPTIONS}
+    if unknown:  # a mistyped option must not run silently with the default
+        raise SystemExit(f"unknown arguments {sorted(unknown)}; see the module docstring")
+    if "summary" in args:
+        print(summarise(Path(args["summary"])))
+        return
+    exp = args.get("exp", "").upper()
+    if exp not in EXPERIMENTS:
+        raise SystemExit(f"exp must be one of {sorted(EXPERIMENTS)} (RE7: graph_report.py)")
+    sets = args.get("sets", ",".join(DEFAULT_SETS[exp])).split(",")
+    limit = int(args["limit"]) if "limit" in args else None
+    costs = args.get("costs", "geometric")
+    opts = {k: v for k, v in args.items() if k in OPTIONS}
+    out = Path(args.get("out", f"outputs/stage_ab/{exp.lower()}.jsonl"))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    done = set()
+    if out.exists():
+        done = {_key(json.loads(x)) for x in out.read_text().splitlines() if x.strip()}
+    todo = [t for t in problems(exp, sets, limit) if (exp, t["set"], t["id"]) not in done]
+    stamp = commit()
+    print(f"{exp}: {len(todo)} problems to run ({len(done)} already in {out}); commit {stamp}")
+    with Pool(int(args.get("workers", 1)), _init, (costs, opts)) as pool:
+        for recs in pool.imap_unordered(_run, [(exp, t) for t in todo]):
+            with out.open("a") as fh:
+                for r in recs:
+                    r.update(commit=stamp, costs=costs, opts=opts)
+                    fh.write(json.dumps(r) + "\n")
+            print(f"{recs[0]['set']} {recs[0]['id']}: done", flush=True)
+    print(summarise(out))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

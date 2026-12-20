@@ -1,0 +1,168 @@
+"""`scripts/stage_ab.py` (plan 9.5, D-110): the Stage A experiments record validated plans in
+both modes, the graph signature ignores node ids and step order, certified optima come with
+gaps, a fresh optimum that differs from the record stops the run, the mixer sweep records what
+no plan reaches, and the summaries read the records."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from meda.core.actions import Action, Discard, Mix, Output, Source
+from meda.core.dag import MixingDAG
+from meda.core.problem import Instance
+from meda.core.rules import replay
+from tests.core.helpers import chip, dilution
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def load() -> Any:
+    sys.path.insert(0, str(ROOT / "scripts"))
+    spec = importlib.util.spec_from_file_location("stage_ab", ROOT / "scripts/stage_ab.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["stage_ab"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+AB = load()
+# light settings: few simulations and a short CPU cap (trials only, never results)
+LIGHT = {"sims": "8", "seconds": "2", "exact_seconds": "20"}
+AB._init("geometric", dict(LIGHT))
+
+
+@contextmanager
+def options(**extra: str) -> Iterator[None]:
+    AB.NOW["opts"] = {**LIGHT, **extra}
+    try:
+        yield
+    finally:
+        AB.NOW["opts"] = dict(LIGHT)
+
+
+def tiny(instance_id: str) -> Instance:
+    (task,) = [t for t in AB.problems("RE4", ["tiny"], None) if t["id"] == instance_id]
+    return Instance.from_json(task["instance"])
+
+
+# 7/100 sample at M = 5 (D-110): the plain pass pays 216, the best plan 81
+SEVEN = dilution([(7, 100)], chip_limits=chip(max_mix_volume=5, storage_capacity=2))
+S, B = Source.reservoir(0), Source.reservoir(1)
+# the 81 plan at storage 2 (tests/solvers/test_exact_search.py SEVEN_S2): the spent 3/10 is
+# discarded before the last mix, which renumbers the last droplet
+SEVEN_S2 = (
+    Mix(S, 1, B, 1),
+    Mix(Source.droplet(2), 1, B, 4),
+    Mix(Source.droplet(2), 1, Source.droplet(3), 1),
+    Mix(Source.droplet(3), 4, Source.droplet(4), 1),
+    Discard(4),
+    Mix(Source.droplet(5), 1, B, 1),
+    Output(Source.droplet(7), 0),
+)
+# the same graph chip-free: no discard (tests/core/test_rules.py SEVEN_HUNDREDTHS)
+SEVEN_FREE = (
+    Mix(S, 1, B, 1),
+    Mix(Source.droplet(2), 1, B, 4),
+    Mix(Source.droplet(2), 1, Source.droplet(3), 1),
+    Mix(Source.droplet(3), 4, Source.droplet(4), 1),
+    Mix(Source.droplet(5), 1, B, 1),
+    Output(Source.droplet(6), 0),
+)
+
+
+def dag_of(instance: Instance, plan: tuple[Action, ...]) -> MixingDAG:
+    _, totals, deltas = replay(instance, plan)
+    return MixingDAG.from_deltas(instance, deltas, totals, "test")
+
+
+def test_signature_ignores_ids_and_order_but_not_the_graph() -> None:
+    free = SEVEN.without_execution_limits()
+    sig = AB.signature(dag_of(free, SEVEN_FREE))
+    assert sig == AB.signature(dag_of(SEVEN, SEVEN_S2))  # other ids, a discard: same graph
+    share = AB.share_plan(free, AB.NOW["weights"])
+    assert AB.signature(dag_of(free, share)) != sig  # 216 against 81: another graph
+
+
+def test_re1_records_both_modes_with_validated_graphs() -> None:
+    limits, free = AB.re1(SEVEN)
+    assert (limits["mode"], free["mode"]) == ("limits", "free")
+    for rec in (limits, free):
+        st = rec["producers"]["share"]
+        assert st["cost"] == 216.0 and st["exact"] == "216"
+        assert MixingDAG.from_dict(rec["dags"]["share"]).instance_id == SEVEN.instance_id
+
+
+def test_re4_certifies_and_gaps_are_against_the_proved_optimum() -> None:
+    # 3/10 at M = 8: the plain pass pays 139, the optimum is 77 with and without the limits
+    (rec,) = AB.re4(tiny("tiny-three-tenths-m8"), known="77.0")
+    exact = rec["producers"]["exact"]
+    assert exact["status"] == "optimal" and exact["exact"] == "77" and exact["gap"] == 0.0
+    assert rec["limits_exact"]["status"] == "optimal" and rec["limits_exact"]["cost"] == "77"
+    share = rec["producers"]["share"]
+    assert share["exact"] == "139" and share["gap"] == pytest.approx((139 - 77) / 77)
+    assert rec["producers"]["search"]["gap"] >= 0.0
+
+
+def test_re4_without_a_proof_reports_the_interval() -> None:
+    # no time to prove anything: the seeds (the limits' incumbent without its discards, the
+    # plain pass) give the upper end, the root bound the lower end
+    with options(exact_seconds="1e-9", search="0"):
+        (rec,) = AB.re4(SEVEN)
+    exact = rec["producers"]["exact"]
+    assert rec["limits_exact"]["status"] == exact["status"] == "timeout"
+    assert rec["root_bound"] == exact["lower_bound"] == "67"
+    assert exact["gap"] == pytest.approx((float(exact["exact"]) - 67) / 67)
+    assert rec["producers"]["share"]["gap"] == pytest.approx((216 - 67) / 67)
+    assert "search" not in rec["producers"]
+
+
+def test_re4_stops_on_an_optimum_that_differs_from_the_record() -> None:
+    with pytest.raises(RuntimeError, match="differs from the one on record"):
+        AB.re4(tiny("tiny-three-tenths-m8"), known="76.0")
+
+
+def test_re6_records_what_no_plan_reaches() -> None:
+    with options(ms="2,3,8", search="0"):
+        third = AB.re6(dilution([(1, 3)], step_limit=None))
+        big = AB.re6(dilution([(1, 2)], droplet_volume=4, step_limit=None))
+    by_m = {r["M"]: r for r in third}
+    assert "unreachable" in by_m[2]  # 1/3 needs a 1:2 mix, three units
+    assert by_m[3]["producers"]["share"]["exact"] and "unreachable" not in by_m[8]
+    assert all("larger than M" in r["unreachable"] for r in big if r["M"] < 4)
+    assert "unreachable" not in {r["M"]: r for r in big}[8]
+
+
+def test_summaries_read_the_records(tmp_path: Path) -> None:
+    path = tmp_path / "re1.jsonl"
+    rows = [{"exp": "RE1", "set": "s", "id": "p", "commit": "c", **r} for r in AB.re1(SEVEN)]
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    text = AB.summarise(path)
+    assert "s: 1 pairs; graphs changed 0; free cheaper 0, dearer 0" in text
+
+
+def test_the_graph_report_reads_the_records_with_their_problems(tmp_path: Path) -> None:
+    spec = importlib.util.spec_from_file_location(
+        "graph_report_cli", ROOT / "scripts/graph_report.py"
+    )
+    assert spec is not None and spec.loader is not None
+    cli = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cli)
+    with options(ms="3,8", search="0"):
+        rows = AB.re6(dilution([(1, 3)], step_limit=None))
+    path = tmp_path / "re6.jsonl"
+    path.write_text("".join(json.dumps({"set": "s", "id": "p", **r}) + "\n" for r in rows))
+    plans = cli.plans_from_records([str(path)])
+    assert [(label, inst.chip.max_mix_volume) for _, label, inst, _ in plans] == [
+        ("free-M3", 3),
+        ("free-M8", 8),
+    ]
+    assert all(inst.chip.storage_capacity is None for _, _, inst, _ in plans)

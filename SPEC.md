@@ -1,6 +1,10 @@
 # MEDA Design Automation — Codebase Specification
 
-Version 0.64 · 2026-12-19
+Version 0.65 · 2026-12-19
+
+Changes in 0.65 (Stage A experiments, plan 9.5, D-110): `scripts/stage_ab.py` runs the Stage A
+experiments RE1-RE6 with one command each (12.3); RE7 is `scripts/graph_report.py` on their
+records. Scripts only; no library change.
 
 Changes in 0.64 (graph report, Stage B, plan 9.4, D-110): `meda.analysis.graph_report` (12.4)
 reads a finished, validated graph and reports what it needs from a chip: structure (depth,
@@ -2373,6 +2377,15 @@ vs number of targets; each producer has a fixed colour across all figures).
   each scaling axis.
 - For the agent goal (1.5), report gap and success rate as curves against each input axis of
   1.3, marking where the trained range ends.
+- Stage A (chip-free sample preparation, 0.65, D-110): `scripts/stage_ab.py exp=RE1..RE6`. Every
+  plan is replayed and its DAG validated before it counts; each record holds the problem as
+  run (chip-free, or under its limits for the comparisons), the DAGs, exact costs and the
+  commit (`+dirty` if uncommitted). Comparisons of limits against chip-free compare graphs
+  (`signature`: compositions, volumes and inputs, not ids or step order), not only costs.
+  Gaps are `(cost - L) / L` against exact search's proved bound `L` (the optimum where proved).
+  A plan below a proved bound, or a fresh optimum that differs from a stored one, stops the run
+  (rule 9). Light trials (`sims=`, `seconds=` overrides) are recorded as such and are not
+  results; method-v3's own settings are the default.
 
 ### 12.4 Graph report (`graph_report.py`, 0.64, Stage B)
 
