@@ -11,14 +11,17 @@ import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
 from meda.core.actions import Action, Discard, Mix, Output, Source
-from meda.core.dag import MixingDAG
+from meda.core.composition import Rational
+from meda.core.dag import DagValidationError, MixingDAG, validate
 from meda.core.problem import Instance
 from meda.core.rules import replay
+from meda.solvers.baselines.paper_graph import NotApplicable
 from tests.core.helpers import chip, dilution
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -152,7 +155,7 @@ def test_re6_statuses_separate_proofs_from_failures(monkeypatch: pytest.MonkeyPa
     by_m = {r["M"]: r for r in big}
     # a 4-unit droplet of a mixture needs a 4-unit mix: proved impossible below M = 4
     assert [by_m[m]["status"] for m in (2, 3, 8)] == ["impossible", "impossible", "run"]
-    assert "needs a mixed droplet of 4 units, M is 2" in by_m[2]["reason"]
+    assert "needs a mixed droplet of 4 units (no pure stock" in by_m[2]["reason"]
     assert by_m[8]["producers"]["share"]["status"] == "ok"
 
     # 1/3 at M = 2: the planner fails, which proves nothing, so the search still runs; here
@@ -162,7 +165,7 @@ def test_re6_statuses_separate_proofs_from_failures(monkeypatch: pytest.MonkeyPa
     assert third[2]["status"] == "run"
     assert third[2]["producers"]["share"]["status"] == "no_plan"
     search = third[2]["producers"]["search"]
-    assert search["status"] == "no_start" and "set max_plan_length" in search["reason"]
+    assert search["status"] == "no_start" and "plan-length cap" in search["reason"]
     assert third[3]["producers"]["share"]["status"] == third[3]["producers"]["search"]["status"]
 
     # a failed planner and a search that succeeds: both statuses kept, the plan validated
@@ -318,10 +321,10 @@ def test_resume_partial_re2(tmp_path: Path, fixed_commit: None) -> None:
     assert out.read_text() == ""  # the half pair is dropped to be run again ...
     (backup,) = tmp_path.glob("re2.jsonl.bak-*")
     assert backup.read_text() == original  # ... and the original is kept
-    want = AB.expected_rows("RE2", {"budget": "cpu"})
     pair = [re2_row("case-01", "cpu", m, run) for m in ("limits", "free")]
     AB.write_problem(out, [{k: v for k, v in r.items() if k not in ("commit", "run")}
-                           for r in pair], want, {"commit": "abc1234", "run": run})  # fmt: skip
+                           for r in pair], "RE2", {"budget": "cpu"},
+                     {"commit": "abc1234", "run": run})  # fmt: skip
     # restart again: nothing to do, no new backup, and the summary counts the pair once
     assert AB.resume(out, run, {"budget": "cpu"}) == {("fixture", "case-01")}
     assert len(list(tmp_path.glob("re2.jsonl.bak-*"))) == 1
@@ -335,7 +338,8 @@ def test_resume_checks_every_budget_and_every_m(tmp_path: Path, fixed_commit: No
     assert AB.resume(out, run, {}) == set()  # the sims pair is missing
     six = dict(AB.run_identity("RE6", ["fixture"], None, "geometric", {"ms": "2,3,8"}))
     rows = [{"exp": "RE6", "set": "fixture", "id": "case-01", "mode": "free", "M": m,
-             "status": "impossible" if m < 3 else "run", "producers": {}, "run": six}
+             "status": "impossible" if m < 3 else "run", "run": six,
+             "producers": {} if m < 3 else {"share": {}, "search": {}}}
             for m in (2, 3)]  # fmt: skip
     out6 = tmp_path / "re6.jsonl"
     write(out6, rows)
@@ -394,10 +398,13 @@ def test_resume_refuses_records_from_another_run(
 
 
 def test_write_problem_refuses_a_wrong_group(tmp_path: Path) -> None:
-    want = AB.expected_rows("RE2", {"budget": "cpu"})
     out = tmp_path / "re2.jsonl"
+    cpu = {"budget": "cpu"}
     with pytest.raises(RuntimeError, match="expected"):
-        AB.write_problem(out, [{"id": "x", "budget": "cpu", "mode": "limits"}], want, {})
+        AB.write_problem(out, [{"id": "x", "budget": "cpu", "mode": "limits"}], "RE2", cpu, {})
+    rows = [{"id": "x", "budget": "cpu", "mode": m, "producers": {}} for m in ("limits", "free")]
+    with pytest.raises(RuntimeError, match="lacks producers"):
+        AB.write_problem(out, rows, "RE2", cpu, {})
     assert not out.exists()
 
 
@@ -441,3 +448,94 @@ def test_main_runs_only_what_is_missing(
     ]  # fmt: skip
     AB.main(argv)
     assert ran == ["case-01"]  # complete: no more work
+
+
+# --------------------------------------------------------------------------- review of 9b2e2f6
+# The eight checks from the review of PR #5 (2026-12-20), in this file's conventions.
+
+
+def test_re5_all_is_the_default_and_a_typo_stops(monkeypatch: pytest.MonkeyPatch) -> None:
+    def baseline(i: Instance) -> Any:
+        raise NotApplicable("synthetic baseline")
+
+    fake = SimpleNamespace(PUBLISHED={"a": baseline, "b": baseline})
+    monkeypatch.setitem(sys.modules, "bench", fake)
+    monkeypatch.setattr(AB, "run_search", lambda *args: {"stats": {}, "dag": None})
+    instance = dilution([(1, 2)])
+
+    def producers(**opts: str) -> set[str]:
+        with options(**opts):
+            return set(AB.re5(instance)[0]["producers"])
+
+    assert producers() == {"a", "b", "search"}  # left out: every published method
+    assert producers(methods="all") == producers()  # was {"search"} on 9b2e2f6
+    assert producers(methods="b") == {"b", "search"}
+    with pytest.raises(ValueError, match="unknown methods"):
+        producers(methods="a,typo")
+    # the run identity holds the resolved list, so `all` and the default are one run
+    eff = AB.effective_options
+    assert eff("RE5", {"methods": "all"})["methods"] == eff("RE5", {})["methods"] == "a,b"
+    with pytest.raises(ValueError, match="unknown methods"):
+        eff("RE5", {"methods": "typo"})  # before any record is written
+
+
+def test_re5_resume_never_accepts_a_missing_baseline(
+    tmp_path: Path, fixed_commit: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(sys.modules, "bench", SimpleNamespace(PUBLISHED={"a": 0, "b": 0}))
+    run = dict(AB.run_identity("RE5", ["fixture"], None, "geometric", {"methods": "all"}))
+    assert AB.run_identity("RE5", ["fixture"], None, "geometric", {}) == run
+    out = tmp_path / "re5.jsonl"
+    row = {"exp": "RE5", "set": "fixture", "id": "case", "mode": "free", "run": run}
+    write(out, [{**row, "producers": {"search": {}}}])  # the baselines are missing
+    assert AB.resume(out, run, {}) == set()
+    # a baseline that did not apply is present: the problem is done
+    na = {"cost": None, "na": "synthetic"}
+    write(out, [{**row, "producers": {"a": na, "b": na, "search": {}}}])
+    assert AB.resume(out, run, {}) == {("fixture", "case")}
+
+
+def test_re6_a_pure_stock_within_tolerance_is_not_impossible() -> None:
+    # M = 2, a 3-unit target of 99% sample, tolerance 1%: pure sample qualifies, no mix needed
+    near = dilution([(99, 100)], chip_limits=chip(max_mix_volume=2), droplet_volume=3,
+                    tolerance=Rational.of(1, 100)).without_execution_limits()  # fmt: skip
+    final, costs, deltas = replay(near, (Output(Source.reservoir(0), 0),))
+    assert final.is_success and costs.mix_ops == 0
+    validate(MixingDAG.from_deltas(near, deltas, costs, "fixture"), near).raise_if_invalid()
+    assert AB._impossible(near, 2) is None
+    # just outside the tolerance a mix is needed, and none at M = 2 holds 3 units
+    far = dilution([(99, 100)], droplet_volume=3, tolerance=Rational.of(99, 10000))
+    assert AB._impossible(far, 2)
+    assert AB._impossible(dilution([(1, 2)], droplet_volume=3), 2)  # a strict mixture
+    assert AB._impossible(dilution([(1, 1)], droplet_volume=3), 2) is None  # a pure stock
+
+
+def test_re6_only_a_missing_start_is_no_start(monkeypatch: pytest.MonkeyPatch) -> None:
+    with options(sims="0"), pytest.raises(ValueError, match="sims"):
+        AB._search_status(dilution([(1, 2)], step_limit=None))  # bad settings surface
+
+    def invalid(*args: Any) -> Any:
+        raise DagValidationError("synthetic invalid graph")
+
+    with monkeypatch.context() as m:
+        m.setattr(AB, "run_search", invalid)
+        with pytest.raises(DagValidationError):
+            AB._search_status(dilution([(1, 2)], step_limit=None))  # an invalid graph too
+    # the genuine case: 1/3 at M = 2 gives neither a planner plan nor a construction
+    third = dilution([(1, 3)], chip_limits=chip(max_mix_volume=2), step_limit=None)
+    st, dag = AB._search_status(third)
+    assert st["status"] == "no_start" and "plan-length cap" in st["reason"] and dag is None
+
+
+def test_two_recoveries_in_one_second_keep_both_backups(
+    tmp_path: Path, fixed_commit: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = ident(budget="cpu")
+    out = tmp_path / "re2.jsonl"
+    monkeypatch.setattr(AB.time, "strftime", lambda *args: "same-second")
+    originals = set()
+    for pid in ("first", "second"):
+        originals.add(write(out, [re2_row(pid, "cpu", "limits", run)]))  # half pairs
+        assert AB.resume(out, run, {"budget": "cpu"}) == set()
+    backups = {p.read_text() for p in tmp_path.glob("re2.jsonl.bak-*")}
+    assert backups == originals
