@@ -211,15 +211,24 @@ class ExactSearch:
             lower_bound=stats.lower_bound,
         )
 
-    def incumbent(
-        self, instance: Instance, seeds: Sequence[tuple[Action, ...]] = ()
-    ) -> tuple[tuple[Action, ...], Rational] | None:
-        """A feasible plan to bound the search with: the cheapest of the naive and split-tree
-        constructions (10.3), if either builds one within the step limit, and the `seeds`. A
-        seed must replay to success on `instance` (it raises otherwise: a caller's bug)."""
+    def incumbent(self, instance: Instance) -> tuple[tuple[Action, ...], Rational] | None:
+        """A feasible plan to bound the search with: the cheaper of the naive and split-tree
+        constructions (10.3), if either builds one within the step limit. Subclasses may
+        override it (`scripts/headroom_share.py` seeds with the sharing pass); `search`'s
+        `seeds` are added on top (`_cheapest`)."""
         if not self.use_incumbent:
             return None
-        best = cheapest_construction(instance, self.weights)
+        return cheapest_construction(instance, self.weights)
+
+    def _cheapest(
+        self,
+        instance: Instance,
+        best: tuple[tuple[Action, ...], Rational] | None,
+        seeds: Sequence[tuple[Action, ...]],
+    ) -> tuple[tuple[Action, ...], Rational] | None:
+        """The cheapest of `best` and the `seeds`. A seed must replay to success on `instance`
+        (it raises otherwise: a caller's bug). Seeds count even with `use_incumbent` false: the
+        caller asked for them."""
         for plan in seeds:
             final, totals, _ = replay(instance, plan)
             if not final.is_success:
@@ -241,13 +250,14 @@ class ExactSearch:
 
         If a budget stops the search (`stats.stopped`), the plan and cost returned are the best
         known (None if there is none) and `stats.lower_bound` bounds the optimum from below.
-        `seeds` are extra incumbent plans (`incumbent`)."""
+        `seeds` are extra incumbent plans: the cheapest of them and `incumbent` bounds the
+        search."""
         budget = budget or SolveBudget()
         deadline = None if budget.max_seconds is None else time.perf_counter() + budget.max_seconds
         step_in_key = self.include_step and instance.step_limit is not None
         heuristic = self._heuristic
 
-        best = self.incumbent(instance, seeds)
+        best = self._cheapest(instance, self.incumbent(instance), seeds)
         best_plan: tuple[Action, ...] | None = best[0] if best else None
         bound: Rational | None = best[1] if best else None
 

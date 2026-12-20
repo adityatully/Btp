@@ -506,6 +506,19 @@ def test_seeds_set_the_incumbent_and_the_root_bound_is_67() -> None:
     assert stats.stopped and stats.lower_bound == Rational.of(67)
 
 
+def test_seeds_work_with_an_overridden_incumbent_and_without_one() -> None:
+    # scripts/headroom_share.py overrides the one-argument `incumbent`; seeds come on top
+    class NoIncumbent(ExactSearch):
+        def incumbent(self, instance: Instance) -> None:
+            return None
+
+    free = SEVEN.without_execution_limits()
+    seed = without_discards(SEVEN, SEVEN_S2)
+    for search in (NoIncumbent(GEOMETRIC), ExactSearch(GEOMETRIC, use_incumbent=False)):
+        plan, cost, stats = search.search(free, SolveBudget(max_nodes=0), [seed])
+        assert plan == seed and cost == Rational.of(81) and stats.stopped
+
+
 def test_a_seed_that_does_not_finish_is_refused() -> None:
     with pytest.raises(ValueError, match=r"test-dilution.*seed plan does not meet all demand"):
         ExactSearch(GEOMETRIC).search(SEVEN, SolveBudget(max_nodes=0), [SEVEN_S2[:3]])
