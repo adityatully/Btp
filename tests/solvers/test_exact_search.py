@@ -11,7 +11,7 @@ from math import lcm
 
 import pytest
 
-from meda.core.actions import Mix, Output, Source
+from meda.core.actions import Discard, Mix, Output, Source
 from meda.core.composition import Rational
 from meda.core.costs import CostWeights
 from meda.core.dag import validate
@@ -19,7 +19,7 @@ from meda.core.problem import Instance
 from meda.core.rules import apply, replay
 from meda.core.state import PrepState
 from meda.generators.benchmark_io import BENCHMARKS_DIR, BenchmarkSet
-from meda.solvers.base import SolveBudget
+from meda.solvers.base import SolveBudget, without_discards
 from meda.solvers.baselines.bitscan import BitScanSolver, applies_to, is_dyadic
 from meda.solvers.baselines.naive import NaiveSolver, naive_plan
 from meda.solvers.baselines.tree import tree_plan
@@ -465,3 +465,58 @@ def test_bound_is_consistent_along_random_rollouts(name: str, weights: CostWeigh
     for seed in range(3):
         for state, _, nxt, cost, _ in random_rollout(inst, seed):
             assert h(state, inst) <= weights.scalar(cost, inst.fluids) + h(nxt, inst)
+
+
+# --------------------------------------------------------------------------- D-110
+
+GEOMETRIC = CostWeights.from_dict(load_yaml("costs/geometric.yaml"))
+SEVEN = dilution([(7, 100)], chip_limits=chip(max_mix_volume=5, storage_capacity=2))
+# 7/100 at M = 5 with storage 2: the 81 plan must discard the spent 3/10 (uid 4) before its last
+# mix; the discard's waste node takes uid 6, so the last mix makes uid 7
+SEVEN_S2 = (
+    Mix(S, 1, B, 1),
+    Mix(Source.droplet(2), 1, B, 4),
+    Mix(Source.droplet(2), 1, Source.droplet(3), 1),
+    Mix(Source.droplet(3), 4, Source.droplet(4), 1),
+    Discard(4),
+    Mix(Source.droplet(5), 1, B, 1),
+    Output(Source.droplet(7), 0),
+)
+
+
+def test_without_discards_keeps_the_mixes_and_the_cost() -> None:
+    free = SEVEN.without_execution_limits()
+    plan = without_discards(SEVEN, SEVEN_S2)
+    assert plan == (
+        *SEVEN_S2[:4],
+        Mix(Source.droplet(5), 1, B, 1),
+        Output(Source.droplet(6), 0),
+    )
+    _, limited, _ = replay(SEVEN, SEVEN_S2)
+    final, totals, _ = replay(free, plan)
+    assert final.is_success and totals == limited
+    assert GEOMETRIC.scalar(totals, free.fluids) == Rational.of(81)
+
+
+def test_seeds_set_the_incumbent_and_the_root_bound_is_67() -> None:
+    free = SEVEN.without_execution_limits()
+    seed = without_discards(SEVEN, SEVEN_S2)
+    plan, cost, stats = ExactSearch(GEOMETRIC).search(free, SolveBudget(max_nodes=0), [seed])
+    assert plan == seed and cost == Rational.of(81)
+    assert stats.stopped and stats.lower_bound == Rational.of(67)
+
+
+def test_a_seed_that_does_not_finish_is_refused() -> None:
+    with pytest.raises(ValueError, match=r"test-dilution.*seed plan does not meet all demand"):
+        ExactSearch(GEOMETRIC).search(SEVEN, SolveBudget(max_nodes=0), [SEVEN_S2[:3]])
+
+
+@pytest.mark.parametrize("instance", TINY.instances, ids=lambda i: i.instance_id)
+def test_chip_free_optimum_on_the_tiny_set(instance: Instance) -> None:
+    """Certified chip-free optima (plan 9.3): never above the optimum under the limits (fewer
+    rules, same costs), and here equal, since storage 10 never binds on these problems."""
+    free = instance.without_execution_limits()
+    result = ExactSearch(WEIGHTS).solve(free, BUDGET)
+    assert result.status == "optimal" and result.dag is not None
+    validate(result.dag, free).raise_if_invalid()
+    assert result.cost == TINY.reference[instance.instance_id].cost

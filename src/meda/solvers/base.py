@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
-from meda.core.actions import Action, Discard, Mix, Source
+from meda.core.actions import Action, Discard, Mix, Output, Source
 from meda.core.composition import Composition, Rational
 from meda.core.costs import StepCost
 from meda.core.dag import MixingDAG
@@ -49,6 +49,34 @@ class Solver(Protocol):
     name: str
 
     def solve(self, instance: Instance, budget: SolveBudget) -> SolveResult: ...
+
+
+def without_discards(instance: Instance, plan: tuple[Action, ...]) -> tuple[Action, ...]:
+    """`plan`, legal for `instance`, as a plan for `instance.without_execution_limits()`: the
+    same mixes and outputs with its discards dropped (D-110). A discard only sent a leftover to
+    waste early, so the droplet now stays and goes to waste at the end: the same cost. Droplet
+    uids are renumbered, since a discard's waste node took an id that no longer exists."""
+    free = instance.without_execution_limits()
+    state, kept = PrepState.initial(instance), PrepState.initial(free)
+    uid: dict[int, int] = {}  # this plan's uid -> the free plan's
+
+    def src(s: Source) -> Source:
+        return s if s.is_reservoir else Source.droplet(uid[s.index])
+
+    out: list[Action] = []
+    for action in plan:
+        made, made_free = state.next_uid, kept.next_uid
+        state, _, _ = apply(state, action, instance)
+        if isinstance(action, Discard):
+            continue
+        if isinstance(action, Mix):
+            action = Mix(src(action.a), action.k, src(action.b), action.l)
+            uid[made] = made_free
+        elif isinstance(action, Output):
+            action = Output(src(action.src), action.target)
+        kept, _, _ = apply(kept, action, free)
+        out.append(action)
+    return tuple(out)
 
 
 @dataclass(slots=True)
