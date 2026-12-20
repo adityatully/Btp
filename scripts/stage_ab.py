@@ -15,9 +15,12 @@ Costs are `configs/costs/geometric.yaml` unless `costs=` names another file.
   cost), how many costs go down or up, the summed and mean cost ratio free / limits. Light.
 - **RE2** search, limits vs free (same sets). Our method (`SearchSolver`, method-v3) in both
   modes at `budget=cpu` (method-v3 as frozen: 256 simulations per move, 900 s CPU cap) and
-  `budget=sims` (256 simulations per move, no CPU cap: equal simulations). Read: as RE1, plus
-  leaves, CPU time and how often the cap stopped the search, to tell lost quality from an
-  easier or harder search. **Workstation.**
+  `budget=sims` (256 simulations per move in both modes, with only a safety cap of
+  `SIMS_CAP_SECONDS` CPU seconds: equal simulations; pairs where either run hit it are left
+  out of that comparison and counted). Read: as RE1, plus leaves, CPU time, how often the CPU
+  cap stopped the search and how often the chip-free plan-length cap bound, to tell lost
+  quality from an easier or harder search. **Workstation** (`budget=cpu` alone is about 2 x
+  900 CPU s per problem at most; run it first).
 - **RE3** where the savings come from, free (same sets): the cheapest construction (no
   sharing), the plain sharing pass, our method, and our method without MRCM's tree at the
   leaves (`search_plain`). Read: mean ratio of each to the construction. Search: workstation.
@@ -95,6 +98,8 @@ RE5_SETS = (
 RE6_SETS = ("val_s1_v2", "val_s2_v2", "val_s3_v2", "val_s4_v2", "val_s5_v2")
 RE6_PER_SET = 8
 CLOCK = time.process_time
+SIMS_CAP_SECONDS = 3600.0
+"""RE2 at equal simulations: a safety cap only; a capped pair is left out of that comparison."""
 OPTIONS = ("budget", "seconds", "sims", "exact_seconds", "search", "methods", "ms")
 NOW: dict[str, Any] = {}  # per worker: weights and options, set by `_init`
 
@@ -169,7 +174,7 @@ def timed(
 def search_settings(budget: str = "cpu", **extra: Any) -> SearchSettings:
     s = METHOD_V3
     if budget == "sims":
-        s = replace(s, seconds=None)
+        s = replace(s, seconds=SIMS_CAP_SECONDS)
     if "sims" in NOW["opts"]:
         s = replace(s, sims=int(NOW["opts"]["sims"]))
     if "seconds" in NOW["opts"] and budget == "cpu":
@@ -497,17 +502,33 @@ def summarise(path: Path) -> str:
         for r in recs:
             by[(r["set"], r["id"], r.get("budget", ""))][r["mode"]] = r["producers"][prod]
         pairs: dict[str, list[tuple[dict[str, Any], dict[str, Any]]]] = defaultdict(list)
+        left_out: dict[str, int] = defaultdict(int)
         for (name, _, budget), modes in by.items():
             if "limits" in modes and "free" in modes:
-                pairs[f"{name} {budget}".strip()].append((modes["limits"], modes["free"]))
+                key = f"{name} {budget}".strip()
+                if budget == "sims" and (modes["limits"]["capped"] or modes["free"]["capped"]):
+                    left_out[key] += 1  # not equal simulations any more
+                    continue
+                pairs[key].append((modes["limits"], modes["free"]))
         lines += _ratio_lines(pairs, "free")
+        for key, n in sorted(left_out.items()):
+            lines.append(f"{key}: {n} pairs left out (a run hit the safety cap)")
         if exp == "RE2":
-            for mode in ("limits", "free"):
-                rs = [r["producers"]["search"] for r in recs if r["mode"] == mode]
-                lines.append(
-                    f"{mode}: mean leaves {mean(r['leaves'] for r in rs):.0f}, mean CPU s "
-                    f"{mean(r['seconds'] for r in rs):.1f}, capped {sum(r['capped'] for r in rs)}"
-                )
+            for budget in sorted({r["budget"] for r in recs}):
+                for mode in ("limits", "free"):
+                    rs = [
+                        r["producers"]["search"]
+                        for r in recs
+                        if r["mode"] == mode and r["budget"] == budget
+                    ]
+                    if not rs:
+                        continue
+                    lines.append(
+                        f"{budget} {mode}: mean leaves {mean(r['leaves'] for r in rs):.0f}, "
+                        f"mean CPU s {mean(r['seconds'] for r in rs):.1f}, CPU cap hit "
+                        f"{sum(r['capped'] for r in rs)}, plan-length cap bound on "
+                        f"{sum(r['cap_hits'] > 0 for r in rs)}"
+                    )
     elif exp in ("RE3", "RE5"):
         groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
         for r in recs:

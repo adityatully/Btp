@@ -166,3 +166,28 @@ def test_the_graph_report_reads_the_records_with_their_problems(tmp_path: Path) 
         ("free-M8", 8),
     ]
     assert all(inst.chip.storage_capacity is None for _, _, inst, _ in plans)
+
+
+def test_re2_equal_simulations_leave_out_capped_pairs(tmp_path: Path) -> None:
+    assert AB.search_settings("sims").seconds == AB.SIMS_CAP_SECONDS  # a safety cap only
+
+    def rec(budget: str, mode: str, pid: str, cost: float, capped: bool) -> dict[str, Any]:
+        st = {"cost": cost, "signature": f"{pid}{cost}", "leaves": 9, "seconds": 1.0}
+        st.update(capped=capped, cap_hits=0)
+        return {"exp": "RE2", "set": "s", "id": pid, "commit": "c", "budget": budget,
+                "mode": mode, "producers": {"search": st}}  # fmt: skip
+
+    rows = [
+        rec("sims", "limits", "a", 100.0, False),
+        rec("sims", "free", "a", 90.0, False),
+        rec("sims", "limits", "b", 100.0, True),  # not equal simulations any more
+        rec("sims", "free", "b", 50.0, False),
+        rec("cpu", "limits", "b", 100.0, True),  # at equal CPU a capped pair still counts
+        rec("cpu", "free", "b", 50.0, True),
+    ]
+    path = tmp_path / "re2.jsonl"
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    text = AB.summarise(path)
+    assert "s sims: 1 pairs; graphs changed 1; free cheaper 1, dearer 0" in text
+    assert "s sims: 1 pairs left out (a run hit the safety cap)" in text
+    assert "s cpu: 1 pairs; graphs changed 1; free cheaper 1, dearer 0" in text
