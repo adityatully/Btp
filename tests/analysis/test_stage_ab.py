@@ -146,15 +146,65 @@ def test_re4_stops_on_an_optimum_that_differs_from_the_record() -> None:
         AB.re4(tiny("tiny-three-tenths-m8"), known="76.0")
 
 
-def test_re6_records_what_no_plan_reaches() -> None:
+def test_re6_statuses_separate_proofs_from_failures(monkeypatch: pytest.MonkeyPatch) -> None:
     with options(ms="2,3,8", search="0"):
-        third = AB.re6(dilution([(1, 3)], step_limit=None))
         big = AB.re6(dilution([(1, 2)], droplet_volume=4, step_limit=None))
-    by_m = {r["M"]: r for r in third}
-    assert "unreachable" in by_m[2]  # 1/3 needs a 1:2 mix, three units
-    assert by_m[3]["producers"]["share"]["exact"] and "unreachable" not in by_m[8]
-    assert all("larger than M" in r["unreachable"] for r in big if r["M"] < 4)
-    assert "unreachable" not in {r["M"]: r for r in big}[8]
+    by_m = {r["M"]: r for r in big}
+    # a 4-unit droplet of a mixture needs a 4-unit mix: proved impossible below M = 4
+    assert [by_m[m]["status"] for m in (2, 3, 8)] == ["impossible", "impossible", "run"]
+    assert "needs a mixed droplet of 4 units, M is 2" in by_m[2]["reason"]
+    assert by_m[8]["producers"]["share"]["status"] == "ok"
+
+    # 1/3 at M = 2: the planner fails, which proves nothing, so the search still runs; here
+    # nothing gives it a starting plan, and the record says so instead of "unreachable"
+    with options(ms="2,3"):
+        third = {r["M"]: r for r in AB.re6(dilution([(1, 3)], step_limit=None))}
+    assert third[2]["status"] == "run"
+    assert third[2]["producers"]["share"]["status"] == "no_plan"
+    search = third[2]["producers"]["search"]
+    assert search["status"] == "no_start" and "set max_plan_length" in search["reason"]
+    assert third[3]["producers"]["share"]["status"] == third[3]["producers"]["search"]["status"]
+
+    # a failed planner and a search that succeeds: both statuses kept, the plan validated
+    monkeypatch.setattr(AB, "share_plan", lambda problem, weights: None)
+    with options(ms="4"):
+        (rec,) = AB.re6(dilution([(1, 4)], step_limit=None))
+    assert rec["producers"]["share"]["status"] == "no_plan"
+    assert rec["producers"]["search"]["status"] == "ok" and rec["dags"]["search"] is not None
+
+
+def test_re6_summary_reports_coverage_and_pairs_matched_successes(tmp_path: Path) -> None:
+    def rec(pid: str, m: int, share: float | None, search: str = "ok") -> dict[str, Any]:
+        s1 = {"cost": share, "status": "ok" if share else "no_plan", "mixes": 1, "waste": 0,
+              "seconds": 0.1}  # fmt: skip
+        s2 = {"cost": 50.0 if search == "ok" else None, "status": search, "mixes": 1,
+              "waste": 0, "seconds": 1.0}  # fmt: skip
+        return {"exp": "RE6", "set": "s", "id": pid, "commit": "c", "M": m, "status": "run",
+                "producers": {"share": s1, "search": s2}}  # fmt: skip
+
+    rows = [
+        rec("a", 4, 120.0),
+        rec("a", 8, 100.0),
+        rec("b", 4, None, "no_start"),  # planner and search both fail at 4: excluded
+        rec("b", 8, 100.0),
+        {
+            "exp": "RE6",
+            "set": "s",
+            "id": "c",
+            "commit": "c",
+            "M": 4,
+            "status": "impossible",
+            "reason": "r",
+            "producers": {},
+        },
+        rec("c", 8, 80.0),
+    ]
+    path = tmp_path / "re6.jsonl"
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    text = AB.summarise(path)
+    assert "M 4: 3 problems (impossible 1, run 2); share no_plan 1, ok 1" in text
+    assert "search no_start 1, ok 1" in text
+    assert "share mean cost / cost at M 8, paired on matched successes: M 4 1.2000 (n 1)" in text
 
 
 def test_summaries_read_the_records(tmp_path: Path) -> None:

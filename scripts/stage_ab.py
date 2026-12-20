@@ -33,9 +33,10 @@ Costs are `configs/costs/geometric.yaml` unless `costs=` names another file.
   `bench.PUBLISHED` on the free problem (a method that declines records why) and our method.
   **Workstation.**
 - **RE6** the mixer size M from 2 to 10, free, on `RE6_PER_SET` problems of each of
-  `RE6_SETS`: the plain pass (and our method unless `search=0`): cost, mixes, waste, time; a
-  problem no plan reaches at that M (a target's denominator needs a prime above M, or its
-  droplet is larger than M) is recorded as such. Search: workstation.
+  `RE6_SETS`: the plain pass (and our method unless `search=0`): cost, mixes, waste, time. A
+  record says `impossible` only when proved (a mixed target droplet larger than M),
+  `unsupported` when the problem cannot be posed at that M, else each method's own status;
+  the search runs even when the planner fails. Search: workstation.
 
     OMP_NUM_THREADS=1 uv run python scripts/stage_ab.py exp=RE1 workers=4 \
         out=outputs/stage_ab/re1.jsonl
@@ -57,7 +58,7 @@ import json
 import subprocess
 import sys
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable
 from dataclasses import replace
 from multiprocessing import Pool
@@ -372,28 +373,61 @@ def re5(inst: Instance) -> list[dict[str, Any]]:
     return [{"mode": "free", "problem": free.to_dict(), "producers": producers, "dags": dags}]
 
 
+RE6_MS = "2,3,4,5,6,7,8,9,10"
+
+
+def _impossible(inst: Instance, m: int) -> str | None:
+    """A proved reason that no plan exists at mixer size `m`: a target of two or more fluids
+    needs a mixed droplet, a mixed droplet holds at most M units, and an output takes from one
+    droplet."""
+    for t in inst.targets:
+        if sum(n > 0 for n in t.composition.num) > 1 and t.droplet_volume > m:
+            return f"target {t.id} needs a mixed droplet of {t.droplet_volume} units, M is {m}"
+    return None
+
+
+def _search_status(problem: Instance) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """Our method's stats and graph with a `status`: `ok` (a validated plan), `timeout` (the
+    CPU cap stopped it without a plan), `no_plan` (it ended without one) or `no_start` (no
+    plan to size its plan-length cap from; the reason is kept)."""
+    try:
+        found = run_search(problem, search_settings())
+    except ValueError as e:
+        return {"cost": None, "status": "no_start", "reason": str(e)[:300]}, None
+    st = found["stats"]
+    if st["cost"] is not None:
+        st["status"] = "ok"
+    else:
+        st["status"] = "timeout" if st["capped"] else "no_plan"
+    return st, found["dag"]
+
+
 def re6(inst: Instance) -> list[dict[str, Any]]:
+    """One record per M. `status`: `impossible` (proved: `_impossible`), `unsupported` (the
+    problem cannot be posed at this M; the error is kept) or `run`; then each method's own
+    `status`. The search runs whatever the planner did: a planner failure is not a proof."""
     out = []
-    ms = [int(m) for m in NOW["opts"].get("ms", "2,3,4,5,6,7,8,9,10").split(",")]
+    ms = [int(m) for m in NOW["opts"].get("ms", RE6_MS).split(",")]
     for m in ms:
         chip = replace(inst.chip, max_mix_volume=m, min_mix_volume=min(inst.chip.min_mix_volume, m))
         rec: dict[str, Any] = {"mode": "free", "M": m, "producers": {}, "dags": {}}
+        reason = _impossible(inst, m)
+        if reason is not None:
+            out.append({**rec, "status": "impossible", "reason": reason})
+            continue
         try:
             problem = replace(inst, chip=chip).without_execution_limits()
-        except ValueError as e:  # e.g. a target droplet larger than any mix at this M
-            out.append({**rec, "unreachable": str(e)[:200]})
+        except ValueError as e:
+            out.append({**rec, "status": "unsupported", "reason": str(e)[:300]})
             continue
-        if any(t.droplet_volume > m for t in problem.targets):
-            out.append({**rec, "unreachable": "a target droplet is larger than M"})
-            continue
+        rec["status"] = "run"
         rec["problem"] = problem.to_dict()
         plan, secs = timed(share_plan, problem, NOW["weights"])
-        rec["producers"]["share"], rec["dags"]["share"] = plan_record(problem, "share", plan, secs)
-        if plan is None:
-            rec["unreachable"] = "the plain pass finds no plan (a denominator needs a prime > M?)"
-        elif NOW["opts"].get("search", "1") != "0":
-            found = run_search(problem, search_settings())
-            rec["producers"]["search"], rec["dags"]["search"] = found["stats"], found["dag"]
+        share, rec["dags"]["share"] = plan_record(problem, "share", plan, secs)
+        share["status"] = "ok" if plan is not None else "no_plan"
+        rec["producers"]["share"] = share
+        if NOW["opts"].get("search", "1") != "0":
+            rec["producers"]["search"], rec["dags"]["search"] = _search_status(problem)
         out.append(rec)
     return out
 
@@ -514,6 +548,27 @@ def _proved_under_limits(limits: dict[str, Any]) -> Rational | None:
     return None
 
 
+def _counts(c: Counter[str]) -> str:
+    return ", ".join(f"{k} {v}" for k, v in sorted(c.items()))
+
+
+def _re6_status(r: dict[str, Any]) -> str:
+    """A record's status; records made before statuses existed carry `unreachable`."""
+    if "status" in r:
+        return str(r["status"])
+    return "unreachable (old record)" if "unreachable" in r else "run"
+
+
+def _method_status(r: dict[str, Any], p: str) -> str | None:
+    """RE6: method `p`'s status on a record, None if it did not run."""
+    st = r["producers"].get(p)
+    if st is None:
+        return None
+    if "status" in st:
+        return str(st["status"])
+    return "ok" if st.get("cost") is not None else "no_plan"
+
+
 def summarise(path: Path) -> str:
     recs = [json.loads(x) for x in path.read_text().splitlines() if x.strip()]
     if not recs:
@@ -619,38 +674,45 @@ def summarise(path: Path) -> str:
         for r in recs:
             by_m[r["M"]].append(r)
         for m, rs in sorted(by_m.items()):
-            ok = [r for r in rs if "unreachable" not in r]
-            parts = [f"M {m}: {len(ok)} of {len(rs)} reachable"]
+            kinds = Counter(_re6_status(r) for r in rs)
+            parts = [f"M {m}: {len(rs)} problems ({_counts(kinds)})"]
             for p in ("share", "search"):
-                st = [r["producers"][p] for r in ok if r["producers"].get(p, {}).get("cost")]
+                done = Counter(s for r in rs if (s := _method_status(r, p)) is not None)
+                if not done:
+                    continue
+                part = f"{p} {_counts(done)}"
+                st = [r["producers"][p] for r in rs if _method_status(r, p) == "ok"]
                 if st:
-                    parts.append(
-                        f"{p} mean cost {mean(s['cost'] for s in st):.1f}, "
+                    part += (
+                        f"; on ok: mean cost {mean(s['cost'] for s in st):.1f}, "
                         f"mixes {mean(s['mixes'] for s in st):.2f}, "
                         f"waste {mean(s['waste'] for s in st):.2f}, "
                         f"CPU s {mean(s['seconds'] for s in st):.2f}"
                     )
+                parts.append(part)
             lines.append("; ".join(parts))
         # paired view: the raw means above are over different problems at each M (a small M
-        # reaches fewer, easier ones), so each M is also compared with the largest M run, on
-        # the problems both reach
+        # reaches fewer, easier ones), so each M is also compared with the largest M run, per
+        # method, only on the problems where that method has a validated plan at both
         top = max(by_m)
-        best = {(r["set"], r["id"]): r["producers"] for r in by_m[top] if "unreachable" not in r}
+        best = {(r["set"], r["id"]): r for r in by_m[top]}
         for p in ("share", "search"):
             parts = []
             for m, rs in sorted(by_m.items()):
                 ratios = [
-                    r["producers"][p]["cost"] / best[(r["set"], r["id"])][p]["cost"]
+                    r["producers"][p]["cost"] / best[(r["set"], r["id"])]["producers"][p]["cost"]
                     for r in rs
-                    if "unreachable" not in r
-                    and (r["set"], r["id"]) in best
-                    and r["producers"].get(p, {}).get("cost") is not None
-                    and best[(r["set"], r["id"])].get(p, {}).get("cost") is not None
+                    if (r["set"], r["id"]) in best
+                    and _method_status(r, p) == "ok"
+                    and _method_status(best[(r["set"], r["id"])], p) == "ok"
                 ]
                 if ratios:
                     parts.append(f"M {m} {mean(ratios):.4f} (n {len(ratios)})")
             if parts:
-                lines.append(f"{p} mean cost / cost at M {top}, paired: " + "; ".join(parts))
+                lines.append(
+                    f"{p} mean cost / cost at M {top}, paired on matched successes: "
+                    + "; ".join(parts)
+                )
     return "\n".join(lines)
 
 
