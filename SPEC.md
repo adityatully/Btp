@@ -1,6 +1,13 @@
 # MEDA Design Automation — Codebase Specification
 
-Version 0.63 · 2026-12-19
+Version 0.64 · 2026-12-19
+
+Changes in 0.64 (graph report, Stage B, plan 9.4, D-110): `meda.analysis.graph_report` (12.4)
+reads a finished, validated graph and reports what it needs from a chip: structure (depth,
+intermediates, fan-out, sharing, mix sizes), mixer modules from the grid platform's mixer
+library and the peak mixer area at full speed, and four storage numbers (inventory and live
+peak in construction order, the minimum one-at-a-time peak, full-speed peak, volume and waiting
+time). `scripts/graph_report.py` makes one table for a set. Nothing else changes.
 
 Changes in 0.63 (exact search without the chip, plan 9.3, D-110): exact search (10.2) leaves the
 step out of its key when the instance has no step limit, and takes `seeds`, extra incumbent
@@ -2366,6 +2373,46 @@ vs number of targets; each producer has a fixed colour across all figures).
   each scaling axis.
 - For the agent goal (1.5), report gap and success rate as curves against each input axis of
   1.3, marking where the trained range ends.
+
+### 12.4 Graph report (`graph_report.py`, 0.64, Stage B)
+
+`graph_report(dag, instance, weights, schedule, platform, order_states=ORDER_STATES) ->
+GraphReport`: what a finished graph needs from a chip, read from the graph alone (the review of
+2026-12-10: storage needs and mixing area are derived from the plan, not imposed on it). The
+graph is validated first (rule 7). All numbers are exact integers except the cost, an exact
+`Rational`; `as_row()` gives one JSON-ready record.
+
+- **Preparation:** cost, drawn volume by fluid kind, mixes, outputs, waste (as 12.1).
+- **Structure:** `depth` (most MIX nodes on one chain from the reservoirs to an output),
+  `intermediates` (MIX nodes feeding another MIX), `fan_out` (useful draws per mix product ->
+  how many products), `shared` (12.1's `sharing_count`), `mix_sizes`, `largest_mix`.
+- **Mixer modules:** the module each mix needs, from the platform's mixer library
+  (`configs/platform/meda_grid.yaml`, 14.6: up to 4 units 3 × 3, 5 to 8 units 4 × 4, 9 to 10
+  units 4 × 5, extrapolated; placeholders under rule 8); a mix no module holds raises, naming
+  the instance. `largest_module`; `peak_mixer_area` (cells) and `peak_mixers` running at once,
+  and `makespan`, under 12.1's list schedule with the `eval.schedule` config.
+- **Storage.** One rule for all four numbers: a mix product counts from the moment it is made
+  until its last useful draw (by a MIX or an OUTPUT); a leftover goes to waste right after that
+  draw and never counts as stored. Counts are taken after each operation.
+  1. `inventory_peak`: droplets held at once when the plan runs one action at a time in its own
+     (step) order, leftovers kept to the end (as the engine holds them without discards). For
+     comparison with the old storage numbers only.
+  2. `live_peak`: the same order, counting only products still waiting for a useful draw.
+  3. `min_sequential` (`OrderPeak`: `peak`, `exact`, `order`, `states`): the smallest live peak
+     over every order that runs one operation at a time and respects the graph, outputs taken
+     as soon as their droplet exists. Exact by a minimax search over the sets of mixes done,
+     within `order_states` (default 500,000; about 20 to 25 mixes); beyond it, an upper bound
+     from the better of the construction order and a greedy order, with `exact` false.
+  4. Full speed, under the list schedule: `full_speed_peak` (products waiting at once; a product
+     in its mixer is not waiting, unlike 12.1's `peak_droplets`), `full_speed_peak_volume`
+     (their units not yet drawn), `waiting_time` (slots from a product's mix finish to the start
+     of its last useful draw, summed).
+  `inventory_peak >= live_peak >= min_sequential.peak` always (tested). The smallest chip a
+  graph fits on needs placement and routing (Stage C), not this report.
+
+`scripts/graph_report.py` reports a set: from Stage A records (`records=`, each holding the DAGs
+and the problem as run) or from the sharing pass on `sets` in `mode` free or limits; one row per
+plan and a mean per set, mode and producer.
 
 ---
 
