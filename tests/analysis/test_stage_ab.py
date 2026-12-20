@@ -191,3 +191,22 @@ def test_re2_equal_simulations_leave_out_capped_pairs(tmp_path: Path) -> None:
     assert "s sims: 1 pairs; graphs changed 1; free cheaper 1, dearer 0" in text
     assert "s sims: 1 pairs left out (a run hit the safety cap)" in text
     assert "s cpu: 1 pairs; graphs changed 1; free cheaper 1, dearer 0" in text
+
+
+def test_re4_summary_compares_with_a_proved_optimum_only(tmp_path: Path) -> None:
+    # under the limits the run timed out at 90 (not an optimum); the record proves 80, which the
+    # free optimum equals: that is "equal", not "below"
+    def rec(pid: str, limits: dict[str, Any]) -> dict[str, Any]:
+        exact = {"cost": 80.0, "exact": "80", "status": "optimal", "gap": 0.0}
+        return {"exp": "RE4", "set": "e2", "id": pid, "commit": "c", "limits_exact": limits,
+                "producers": {"exact": exact}}  # fmt: skip
+
+    rows = [
+        rec("a", {"status": "timeout", "cost": "90", "on_record": "80.0"}),
+        rec("b", {"status": "optimal", "cost": "85", "on_record": None}),
+        rec("c", {"status": "timeout", "cost": "90", "on_record": None}),
+    ]
+    path = tmp_path / "re4.jsonl"
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    assert "below the proved optimum under the limits on 1, equal on 1, no proved optimum under " \
+        "the limits on 1" in AB.summarise(path)  # fmt: skip

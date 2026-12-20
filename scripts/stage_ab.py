@@ -486,6 +486,15 @@ def _ratio_lines(
     return lines
 
 
+def _proved_under_limits(limits: dict[str, Any]) -> Rational | None:
+    """RE4: the optimum under the limits if proved, by this run or on record, else None."""
+    if limits["status"] == "optimal" and limits["cost"] is not None:
+        return Rational.parse(limits["cost"])
+    if limits.get("on_record") is not None:
+        return Rational.parse(limits["on_record"])
+    return None
+
+
 def summarise(path: Path) -> str:
     recs = [json.loads(x) for x in path.read_text().splitlines() if x.strip()]
     if not recs:
@@ -556,15 +565,25 @@ def summarise(path: Path) -> str:
                 gaps = [r["producers"][p]["gap"] for r in rs if "gap" in r["producers"].get(p, {})]
                 if gaps:
                     parts.append(f"{p} mean gap {mean(gaps):.4f}, max {max(gaps):.4f}")
-            below = sum(
-                1
-                for r in rs
-                if r["producers"]["exact"].get("status") == "optimal"
-                and r["limits_exact"]["cost"] is not None
-                and Rational.parse(r["producers"]["exact"]["exact"])
-                < Rational.parse(r["limits_exact"]["cost"])
+            # the free optimum against a PROVED optimum under the limits (this run's, or the
+            # one on record); a timed-out run's incumbent is not an optimum
+            below = equal = unproved = 0
+            for r in rs:
+                if r["producers"]["exact"].get("status") != "optimal":
+                    continue
+                limits = _proved_under_limits(r["limits_exact"])
+                if limits is None:
+                    unproved += 1
+                elif Rational.parse(r["producers"]["exact"]["exact"]) < limits:
+                    below += 1
+                else:
+                    equal += 1
+            lim_opt = sum(r["limits_exact"]["status"] == "optimal" for r in rs)
+            parts.append(
+                f"this run certified {lim_opt} under the limits; of the {opt} certified chip-free, "
+                f"the free optimum is below the proved optimum under the limits on {below}, "
+                f"equal on {equal}, no proved optimum under the limits on {unproved}"
             )
-            parts.append(f"free optimum below the limits' optimum on {below}")
             lines.append("; ".join(parts))
     elif exp == "RE6":
         by_m: dict[int, list[dict[str, Any]]] = defaultdict(list)
