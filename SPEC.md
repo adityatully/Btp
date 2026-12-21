@@ -1,6 +1,41 @@
 # MEDA Design Automation — Codebase Specification
 
-Version 0.64 · 2026-12-19
+Version 0.69 · 2026-12-21
+
+Changes in 0.69 (F-23) cover the search error in 10.5 and record checks in 12.3.
+RE6 catches `SearchNoStartError` and rejects contradictory method results on write,
+restart and summary of runs with an identity. RE5 resolves the ordered list of methods
+once per invocation and shares it with workers and record checks.
+
+Changes in 0.68 (second review of 0.67, F-22): `scripts/stage_ab.py` (12.3) checks every
+record on write and on restart: an RE6 record needs a known status (`run`, `impossible`,
+`unsupported`), a reason when it skips the methods, and method statuses that agree with their
+costs; every producer with a plan needs its DAG. A malformed record (one this runner never
+writes) stops a restart and is refused on write; an incomplete one (a producer or a DAG
+missing) is run again. RE6's `no_start` is read from the search's own refusal, so the root is
+planned once, inside the timed search. `main` resolves RE5's methods once and passes the list
+on; `scripts/` joins the import path at most once. Scripts only; no library change.
+
+Changes in 0.67 (review of 0.66, F-21): `scripts/stage_ab.py` (12.3) resolves RE5's methods
+once (left out = `all` = every published method; an unknown name stops the run before any
+write) and records the resolved list in the run identity; a record missing an expected
+producer is incomplete on resume and refused on write. RE6 calls a mixer size `impossible`
+only when no pure stock satisfies the target by the output rule's tolerance test; `no_start`
+only when the search's plan-length cap cannot be sized, every other error surfaces. Recovery
+backups never overwrite one another. Scripts only; no library change.
+
+Changes in 0.66 (review of the Stage A runner, D-113): `scripts/stage_ab.py` (12.3) resumes a
+problem only when all its rows are on file (per mode, budget and M), checks that a restart is
+the same run (commit, sets, limit, costs by content, options with defaults), redoes incomplete
+problems and an unfinished last line after keeping a copy of the file, and refuses duplicate,
+conflicting or damaged records. RE6 records why a mixer size has no plan (`impossible`,
+`unsupported`) and each method's own status; the search runs even when the planner fails. The
+graph `signature` also tells which of two equal intermediates fed which target. Scripts only;
+no library change.
+
+Changes in 0.65 (Stage A experiments, plan 9.5, D-110): `scripts/stage_ab.py` runs the Stage A
+experiments RE1-RE6 with one command each (12.3); RE7 is `scripts/graph_report.py` on their
+records. Scripts only; no library change.
 
 Changes in 0.64 (graph report, Stage B, plan 9.4, D-110): `meda.analysis.graph_report` (12.4)
 reads a finished, validated graph and reports what it needs from a chip: structure (depth,
@@ -2374,6 +2409,36 @@ vs number of targets; each producer has a fixed colour across all figures).
   each scaling axis.
 - For the agent goal (1.5), report gap and success rate as curves against each input axis of
   1.3, marking where the trained range ends.
+- Stage A (chip-free sample preparation, 0.65-0.69, D-110, D-113, F-21–F-23): `scripts/stage_ab.py exp=RE1..RE6`. Every
+  plan is replayed and its DAG validated before it counts; each record holds the problem as
+  run (chip-free, or under its limits for the comparisons), the DAGs, exact costs and the
+  commit (`+dirty` if uncommitted) and the run's identity (commit, sets, limit, costs and the
+  SHA-256 of their file, options with defaults written out). Comparisons of limits against
+  chip-free compare graphs (`signature`: compositions, volumes, inputs and consumers, by
+  Weisfeiler-Lehman refinement, not ids or step order; equal graphs always match, so "graphs
+  changed" is a lower bound), not only costs. Restarts (0.66): a problem is done only when
+  every expected row is on file (RE1 per mode, RE2 per budget and mode, RE6 per M); a restart
+  with another identity, or from uncommitted code over existing records, stops before writing;
+  incomplete problems and an unfinished last line are run again after the file is copied to
+  `<out>.bak-<time>`; duplicate, conflicting or unreadable records stop the run. Only `workers`
+  may change between restarts; a record must hold every expected producer (0.67; one that did
+  not apply is present) and a DAG for every plan (0.68). Records are checked on write and on
+  restart (0.68): a malformed one (unknown or missing RE6 status, a skipped M without its
+  reason, a method status that contradicts its cost) stops the run, an incomplete one is run
+  again. RE5's methods are resolved once in `main`, `all` and left out alike. RE6
+  statuses: a mixer size is `impossible` only when proved (a target no pure stock satisfies
+  within its tolerance, with a droplet larger than M), `unsupported` when the problem cannot
+  be posed, else `run`, with each method's own `ok` / `no_plan` / `no_start` (only when the
+  solver raises `SearchNoStartError` because it cannot size the plan-length cap) / `timeout`.
+  Search plans the root once. Other errors stop the run. An RE6 row that skips a mixer size
+  must have a reason and no producers or graphs. For a run, each enabled method needs a
+  stats object. A missing method triggers recovery on restart. A null result, a disabled
+  method's result or a graph for a failed method stops the run. RE6 summaries check rows
+  with a run identity before aggregating and pair costs only on matched successes.
+  Gaps are `(cost - L) / L` against exact search's proved bound `L` (the optimum where proved).
+  A plan below a proved bound, or a fresh optimum that differs from a stored one, stops the run
+  (rule 9). Light trials (`sims=`, `seconds=` overrides) are recorded as such and are not
+  results; method-v3's own settings are the default.
 
 ### 12.4 Graph report (`graph_report.py`, 0.64, Stage B)
 

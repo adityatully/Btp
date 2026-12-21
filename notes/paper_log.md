@@ -1649,6 +1649,9 @@ Format: date · decision · alternatives considered · why · evidence.
   (`test_fit_check`, `test_gain_check` end-to-end: multiprocessing cannot pickle
   `imitation_check.SearchTargets`; both pass run alone); `test_tvoda::test_fig_9_no_worse_than_the_paper`
   fails on 95ace02 too (drawn units (10, 7), the test expects (9, 8)), not touched here.
+  Correction the same day: the two pickling failures are not specific to xdist. A full serial
+  run on 95ace02 fails the same 3 (1,131 pass, 13.7 min); the two pass only when their files
+  run alone. The final Stage A commit `f847250` gives the same 3 failures, 1,222 pass.
 
 - **D-111 (2026-12-19) Our method as a library solver (plan 9.2; SPEC 0.62).** method-v3
   (D-79, D-83) moves out of `scripts/search_check.py`, where it ran through the RL environment
@@ -1682,6 +1685,10 @@ Format: date · decision · alternatives considered · why · evidence.
   construction instead (before, a chip-free run stopped with an error there, which would have
   ended an experiment mid-set); with neither, it still raises, naming the instance. The cap
   only exists without a step limit, so runs under the limits are unchanged (one more test).
+  Does 4 x cost quality? Chip-free, 8 simulations per move, switch pinned, on val_s5-000..002,
+  val_s3-001 and val_s4-000: the same plan cost at 4 x and at 10 x the first plan's length on
+  all 5 (the best plans had 3 to 9 actions); the cap bound on every problem at both settings
+  (the search tries long useless paths), and 10 x played 2.5 times as many leaves for nothing.
 
 - **D-112 (2026-12-19) The graph report: what a finished plan needs from a chip (Stage B,
   plan 9.4; SPEC 0.64).** The review asked that storage needs and mixing area be derived from
@@ -1710,7 +1717,117 @@ Format: date · decision · alternatives considered · why · evidence.
   1); the exact search equals brute force over all orders on 24 random graphs of up to 10
   mixes, with inventory >= live >= minimum on each.
 
+- **D-113 (2026-12-20) The Stage A runner after the teammate's review (plan 9.5; SPEC 0.66).**
+  The teammate's review of PR #5 at `3cb4a4d` (handoff PDF, 2026-12-20) found four weak spots in
+  `scripts/stage_ab.py`; all four were real, and all are fixed with tests on invented records
+  only (no study run). (1) Restart: a problem counted as done if any of its rows was on file,
+  so a half pair (RE2 with only the limits row, seen on val_s4-000 after a hand edit) was never
+  completed and its comparison silently left the summary. Now a problem is done only with
+  every expected row (RE1 per mode, RE2 per budget and mode, RE6 per M); incomplete problems
+  and an unfinished last line (a crash mid-write) are run again after the file is copied to
+  `<out>.bak-<time>`; duplicate, conflicting or unreadable lines stop the run; a problem's rows
+  are written in one write and checked against the expected set first. (2) Run identity:
+  nothing checked that a restart was the same run. Every record now holds commit, sets, limit,
+  costs and the SHA-256 of the cost file, and the options with their defaults written out; a
+  restart must match exactly (only `workers` may change), a file from before this has none and
+  cannot be resumed, and uncommitted code cannot resume over existing records (two dirty trees
+  share one label). (3) RE6 recorded any planner failure as "unreachable" and skipped the
+  search. Now `impossible` only when proved (a target of two or more fluids whose droplet is
+  larger than M: a mixed droplet holds at most M units), `unsupported` when the problem cannot
+  be posed, else each method's own status (`ok`, `no_plan`, `no_start` with its reason,
+  `timeout`); the search runs whatever the planner did, and the summary gives coverage per M
+  and pairs costs only on matched successes. (4) The graph signature labelled a node by its
+  inputs only, so two equal intermediates feeding targets {A, B} and {C, D} looked the same as
+  feeding {A, C} and {B, D}. Now Weisfeiler-Lehman refinement over inputs and consumers; equal
+  graphs always match, so "graphs changed" is a lower bound. Recounted on the stored RE1
+  records (`re1.jsonl`, `f847250` = `b7040bf`): still 26 of 282, so E-129 stands. Alternatives:
+  keying problems by every field (rejected: a missing row would still not be noticed), exact
+  graph isomorphism (rejected: costly, and the refinement already separates the case found).
+  Not changed: the teammate's proposed controls (S only, steps only), which change the study
+  and wait for agreement; the CI proposal. Tests: `tests/analysis/test_stage_ab.py` (18).
+
 ## 4. Experiments and results
+
+### E-131 (2026-12-20) RE6, planner part: cost against the mixer size M, chip-free
+
+`scripts/stage_ab.py exp=RE6 search=0` at `f847250` (SPEC 0.65), cloud copy, records
+`/mnt/project-files/stage-a-b/records/re6_planner.jsonl` (360). 40 problems (the first 8 by id
+of each of val_s1-s5 v2), the plain sharing pass chip-free at M = 2 to 10 (M changed, every other
+rule kept). The search part is for the workstation. Problems no plan reaches at an M are
+recorded: almost all because a target droplet is larger than M (val droplets go up to 10 units),
+a few because a denominator needs a prime above M.
+
+| M | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Problems reached (of 40) | 5 | 15 | 19 | 26 | 32 | 35 | 36 | 37 | 40 |
+| Mean cost / cost at M = 10, same problems | 1.395 | 1.104 | 1.128 | 1.123 | 1.023 | 1.032 | 1.001 | 1.049 | 1 |
+
+- **Reading.** On the problems both reach, the planner's cost falls as M grows and is flat
+  from M = 8 (0.06% above M = 10 on 36 problems). It is not monotone: from one M to the next,
+  on the problems both reach, the plan got dearer 28 times, cheaper 42 and stayed 135 (and
+  M = 9 is 4.9% above M = 10). A larger mixer only adds options, so the optimum cannot rise
+  with M; the greedy planner can. The raw means per M are over different problems and are
+  not comparable (the script prints them, labelled). Supports keeping M = 8 as the main
+  setting (proposal, 2026-12-16); the search part will say whether the search smooths it.
+
+### E-130 (2026-12-20) RE4, exact part: chip-free optima on the tiny and e2 sets
+
+`scripts/stage_ab.py exp=RE4 sets=tiny,e2 search=0` at `f847250` (SPEC 0.65), cloud copy (2
+workers, 60 s per exact search), records `/mnt/project-files/stage-a-b/records/re4_exact.jsonl`
+(230); summary as corrected at `3fd007e` (a timed-out run's incumbent is not an optimum). Per
+problem: exact search under the limits (fresh), then chip-free seeded with that plan (discards
+dropped) and the plain pass's plan. `e2` = the 220 small problems of Track 2 E2 whose optimum
+under their limits is on record (`notes/headroom/records.jsonl`). Our method's gaps need the
+search part (workstation).
+
+| Set | Problems | Certified under the limits (60 s) | Certified chip-free | Free optimum vs proved optimum under the limits | Chip-free timeouts: (U - L) / L |
+|---|---:|---:|---:|---|---|
+| tiny_exact_v1 | 10 | 10 | 10 | equal on 10 | none |
+| e2 | 220 | 191, all equal to the record | 179 | equal on 179, below on 0 | 41: mean 3.3%, median 0.44%, max 39.7% |
+
+- **Reading.** On these small problems the storage limit never raised the optimum: wherever
+  the chip-free optimum is certified (179 of 220), it equals the proved optimum under the
+  limits. What the limit changes is the heuristics' plans (E-129). Where a chip-free optimum
+  could still be lower are the 41 timeouts, mostly tight-storage, many-target cells
+  (dilgrad-many-dN-tight 9, dil-many-d1-tight 7, dil-many-dN-tight 5, mix-many-dN-tight 5).
+  10 problems were certified chip-free but not under the limits in 60 s (the seed helps).
+- The plain sharing pass is optimal on 128 of the 179 certified (72%), mean gap 4.0% there;
+  over all 220 its mean gap to the lower bound is 4.3% (max 301%, an upper estimate where the
+  bound is not tight).
+- Caveat: e2 was chosen as problems with a proved optimum under their limits, so it leans
+  small; the claim is for that set. Q-167 (closed for the small sets).
+
+### E-129 (2026-12-20) RE1 and RE7: the storage limit changes the planner's graph on 26 of 282 problems
+
+`scripts/stage_ab.py exp=RE1` at `f847250` (SPEC 0.65), cloud copy, records
+`/mnt/project-files/stage-a-b/records/re1.jsonl` (564); the graph report on them,
+`scripts/graph_report.py records=...`, `re7_re1.jsonl`. The plain sharing pass (geometric
+costs) on each problem as stored (limits) and chip-free; graphs compared by their signature
+(compositions, volumes and inputs, not ids or order), not only cost.
+
+| Set | Storage limit | Problems | Graphs changed | Cheaper | Dearer | Summed cost free / limits | Mean |
+|---|---|---:|---:|---:|---:|---:|---:|
+| val_s5_v2 | 2-16 | 42 | 12 | 10 | 2 | 0.9084 | 0.9719 |
+| heldout_combo_v2 | 2-16 | 40 | 11 | 10 | 1 | 0.9647 | 0.9728 |
+| val_s4_v2 | 32 | 40 | 3 | 3 | 0 | 0.9979 | 0.9987 |
+| val_s3_v2 | 32 | 40 | 0 | 0 | 0 | 1 | 1 |
+| val_emrcm_v1 | 32 | 120 | 0 | 0 | 0 | 1 | 1 |
+
+- **By storage limit** (val_s5, heldout_combo, val_s4): graphs changed on 15 of 21 problems with
+  S <= 5, 5 of 30 with S 6-10, 3 of 31 with S 11-16, 3 of 40 with S = 32 (all val_s4, 2-10
+  targets). The same as the 2026-12-10 pilot (D-110: 23 of 82 costs on val_s5 and
+  heldout_combo, 20 lower, 3 higher), now with graphs compared and on the committed code.
+- **What changes (RE7 on the 26 changed pairs, free minus limits):** more sharing (+3.27
+  intermediates reaching two or more targets on average; up on 18, down on 2), fewer mixes
+  (-2.35; down on 18), smaller peak mixer area at full speed (-11.6 cells), and more storage:
+  the minimum one-at-a-time peak +1.27 droplets (up on 15, down on 1), the live peak in the
+  plan's order +2.42. The largest mix and the depth barely move. So the limit made the planner
+  give up sharing to save storage; without it, plans are cheaper and need a little more room,
+  which the graph report now states instead of the problem imposing it.
+- The minimum one-at-a-time peak was exact on 546 of 564 graphs (97%); the rest are marked
+  upper bounds (val_s4: 88% exact).
+- The greedy planner is not monotone: 3 of 282 graphs got dearer without the limit. The search
+  (RE2, workstation) is the comparison that matters for the paper. Q-166 (planner part), Q-31.
 
 ### E-128 (2026-12-19) Chip-free optima can be certified on the small cases (plan 9.3)
 
@@ -1738,6 +1855,29 @@ written here: per instance `ExactSearch(w).search(inst, 60 s)` under the limits,
   one on all 10 tiny problems; a seed sets the incumbent: 7/100 with no node budget returns 81
   with lower bound 67; a seed that does not meet demand is refused; `without_discards` keeps
   the mixes and the cost 81). RE4 (plan 9.5) repeats the tiny run and the e2 set.
+
+### E-127 (2026-12-20) The library search plays the same game as the old script (plan 9.2)
+
+`scripts/search_equivalence.py sims=8 per_set=5 workers=3` at the frozen commit `25ab233`
+(SPEC 0.62), cloud copy (Python 3.13, 4 CPUs), records
+`/mnt/project-files/stage-a-b/records/equivalence.jsonl` (20) and `equivalence.log`. The first 5
+problems of val_s3, val_s4, val_s5 v2 and val_emrcm v1, under their old limits; both sides at 8
+simulations per move, no CPU cap and the finisher's switch pinned to greedy MRCM at every leaf,
+so both are deterministic. Old = `scripts/search_check.py` through the RL environment; library
+= `meda.solvers.search.SearchSolver` on the engine directly.
+
+| Compared per problem | Identical |
+|---|---:|
+| Final plan, action by action | 20 of 20 |
+| Cost | 20 of 20 |
+| Finisher tail, leaves scored, cost after every move, the root's finish | 20 of 20 |
+
+- **Reading.** The pass bar of 9.2 is met: the move into the library changed nothing the
+  search does. Costs ranged from 136 to 1,695. CPU seconds in total: old 5,157, library 4,992
+  (3% less; per problem from 0.1 s to 3,388 s, val_s4-001 the longest at 1,185 leaves).
+- The fix after the check (`0257b65`, D-111 amendment) only touches the plan-length cap
+  without a step limit, which these runs under the limits never reach. The limits can now be
+  switched off in the experiments (RE2, plan 9.5).
 
 ### E-126 (2026-12-08) Published methods on the opening example val_emrcm-0007
 
@@ -5130,6 +5270,51 @@ independent reference (oracle, optimum, bound, validator) catches it.**
   while the first part lingers; such a run raised an error, so no logged number is wrong. The
   router now also sees the longer windows, so a few routes near such remainders may differ from
   E-94 / E-98 (slightly more freedom, never less).
+- **F-21 (2026-12-20) Four runner bugs in the D-113 fixes, found in review of `9b2e2f6`.**
+  The teammate's eight synthetic checks (PR #5 review) reproduced four; none touches a
+  recorded result (no RE5 run, and RE6's planner part E-131 was run before D-113). (1) RE5:
+  `methods=all` ran only our search while the identity said "all", so a restart could accept a
+  search-only record as complete. Now methods are resolved once (left out = `all` = every
+  published method, a typo stops the run before any write), and a record missing an expected
+  producer counts as incomplete (a baseline that did not apply is present). (2) RE6 called a
+  target impossible when its droplet exceeded M even if a pure stock is within its tolerance
+  (99% sample, tolerance 1%, M = 2: pure sample is a valid output with no mix). Now the output
+  rule's own exact test is applied to each pure stock first. (3) RE6 turned any `ValueError`
+  from the search (bad settings such as `sims=0`, an invalid graph) into `no_start`. Now
+  settings are built outside, `no_start` is decided by checking the search's one refusal
+  condition before it runs, and every other error surfaces; no change to the search (PR #2).
+  (4) Two recoveries in one second overwrote the first backup; backups are now created
+  exclusively with a counter. Lesson: a status or default that hides a failure needs a test
+  that injects that failure. SPEC 0.67; `tests/analysis/test_stage_ab.py` (23).
+- **F-22 (2026-12-20) Three runner gaps in the F-21 fixes, found in review of `0d99f22`.**
+  The teammate's follow-up probes (PR #5) found three; none touches a recorded result (no
+  run since D-113). (1) RE6: deciding `no_start` before the search (F-21 item 3) ran the
+  planner on the root once more, outside the search's timer: every M paid an extra planner
+  call that the recorded search time did not show. Now the search runs directly and `no_start` is taken
+  from its own refusal, recognised by the function that raised it
+  (`_Run._plan_length_cap`), not by message text; one root planner call, counted by test.
+  A dedicated exception in `meda.solvers.search` would be plainer; left to the teammate since
+  it changes PR #2. (2) Records were checked only for their producers: an RE6 row with a
+  missing or misspelled status, or `impossible` without a reason, counted as done, and a
+  producer with a cost but no DAG counted as complete. Now `check_record` checks status,
+  reason, method status against cost, and a DAG per plan, on write (refused) and on restart
+  (malformed stops the run, file untouched; incomplete runs again). (3) RE5 methods were
+  resolved in each worker and `scripts/` was pushed onto `sys.path` on every call. Now `main`
+  resolves them once and passes the list; the path is added at most once. The probes' three
+  failures on `0d99f22` pass; the seven new tests all fail on `0d99f22`. SPEC 0.68;
+  `tests/analysis/test_stage_ab.py` (33).
+
+- **F-23 (2026-12-21) RE6 record contradictions and RE5 method resolution.**
+  Supersedes F-22's claim of one RE5 resolution. Five synthetic review checks failed at
+  `ff81b6b`. Write and restart each accepted both a null search result and an impossible
+  mixer size with successful results. One RE5 problem called the resolver four times.
+  SPEC 0.69 and `scripts/stage_ab.py` now reject these contradictions on write, restart
+  and summary of records with run identities. RE5 shares one ordered selection per invocation.
+  The solver raises `SearchNoStartError` (88ff179) so the runner can distinguish refusal
+  from other errors without inspecting a traceback. The five checks pass. Regression
+  coverage lives in `tests/analysis/test_stage_ab.py` and `tests/solvers/test_search.py`.
+  These checks use synthetic inputs and establish no change to benchmark results.
+
 - **Ops lessons (not for the paper):** Python stdout buffering hid a 10 h background check;
   pytest thrashed at 1,144% CPU without `OMP_NUM_THREADS=1`; parallel checks on the Mac
   overheated it (heavy jobs now run only on the workstation).
