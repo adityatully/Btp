@@ -112,7 +112,9 @@ def test_plan_length_cap_without_a_first_plan(monkeypatch: pytest.MonkeyPatch) -
     assert report.first is None and report.plan_length_cap == 4 * len(made[0])
     checked(free, report)
     monkeypatch.setattr(search_module, "cheapest_construction", lambda *_: None)
-    with pytest.raises(ValueError, match=r"test-dilution.*set max_plan_length"):
+    with pytest.raises(
+        search_module.SearchNoStartError, match=r"test-dilution.*set max_plan_length"
+    ):
         SearchSolver(GEOMETRIC, PINNED).run(free)
 
 
