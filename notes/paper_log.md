@@ -1683,6 +1683,33 @@ Format: date · decision · alternatives considered · why · evidence.
   ended an experiment mid-set); with neither, it still raises, naming the instance. The cap
   only exists without a step limit, so runs under the limits are unchanged (one more test).
 
+- **D-112 (2026-12-19) The graph report: what a finished plan needs from a chip (Stage B,
+  plan 9.4; SPEC 0.64).** The review asked that storage needs and mixing area be derived from
+  the plan, not imposed on it. `meda.analysis.graph_report` reads a validated graph and never
+  changes it: structure (depth, intermediates, fan-out, sharing, mix sizes), the mixer module
+  each mix needs from the grid platform's library (up to 4 units 3 x 3, 5-8 units 4 x 4, 9-10
+  units 4 x 5, the last extrapolated; placeholders) with the peak mixer area at full speed,
+  and four storage numbers, kept apart because they answer different questions (the
+  teammate's review, 2026-12-13): (1) inventory peak in the plan's own order, leftovers kept,
+  only to compare with the old numbers such as the "57" trace statistic; (2) live peak in that
+  order, useful products only; (3) the minimum live peak over every one-at-a-time order, the
+  storage a sequential chip needs at least; (4) at full speed (every mix as early as it can):
+  peak waiting products, their peak volume and the total waiting time. One rule for all: a
+  product counts from the moment it is made until its last useful draw; a leftover goes to
+  waste right after that draw. Alternatives: counting from the mix's start (12.1's
+  `peak_droplets` does; it mixes mixer occupancy with storage), counting leftovers until the
+  end (that is number 1, kept only for comparison), a fixed order instead of the minimum (it
+  measures the plan's order, not the graph). Number 3 is exact by a minimax search over the
+  sets of mixes done (outputs taken as soon as possible, which never raises a count); past
+  500,000 sets it falls back to the better of the construction order and a greedy order,
+  marked as an upper bound. The smallest chip a graph fits on needs placement: Stage C1.
+  Checks (`tests/analysis/test_graph_report.py`, numbers worked by hand): 7/100 at M = 5
+  (the 81 plan: depth 5, 4 intermediates, modules 3 x 3 three times and 4 x 4 twice, makespan
+  6, inventory 3, live 2, minimum 2, full speed peak 1 of volume 4, waiting 2); two
+  interleaved chains (1/8 and 7/8 at M = 2) whose order matters (inventory 6, live 2, minimum
+  1); the exact search equals brute force over all orders on 24 random graphs of up to 10
+  mixes, with inventory >= live >= minimum on each.
+
 ## 4. Experiments and results
 
 ### E-128 (2026-12-19) Chip-free optima can be certified on the small cases (plan 9.3)
