@@ -395,7 +395,8 @@ The plan's experiments E1-E7 are called **RE1-RE7** here, since Track 2 already 
   restarts, run identity, RE6 statuses, signature by consumers too. Review of that fixed the
   same day (F-21, SPEC 0.67): RE5 method selection, RE6 tolerance and errors, backups.
   Second review (F-22, SPEC 0.68): records checked on write and restart, RE6 root planned
-  once, RE5 methods resolved once in `main`.*
+  once. Follow-up (F-23, SPEC 0.69, 2026-12-21) checks contradictory RE6 results,
+  handles the solver's typed refusal and verifies RE5 resolves methods once per invocation.*
 
 ## 5. Waiting on the user (only when the step is reached)
 

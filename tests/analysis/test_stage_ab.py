@@ -10,6 +10,7 @@ import json
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
+from multiprocessing.dummy import Pool as ThreadPool
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -567,17 +568,95 @@ def test_published_methods_resolve_once_and_keep_the_path_stable() -> None:
 def test_main_resolves_re5_methods_once(
     tmp_path: Path, fixed_commit: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    seen: list[dict[str, str]] = []
+    calls = 0
+    resolve = AB.published_methods
 
-    def fake_pool(n: int, init: Any, args: tuple[str, dict[str, str]]) -> Any:
-        seen.append(dict(args[1]))
-        raise SystemExit("stop before any work")
+    def counted(opts: dict[str, str]) -> list[str]:
+        nonlocal calls
+        calls += 1
+        return list(resolve(opts))
 
-    monkeypatch.setattr(AB, "problems", lambda exp, sets, limit: [])
-    monkeypatch.setattr(AB, "Pool", fake_pool)
-    with pytest.raises(SystemExit):
-        AB.main(["exp=RE5", "sets=fixture", f"out={tmp_path / 're5.jsonl'}"])
-    assert seen[0]["methods"] == ",".join(AB.published_methods({}))  # workers get the list
+    # Exercise workers and validation in the same process as the call counter.
+    instance = json.dumps(dilution([(1, 2)]).to_dict())
+    tasks = [{"set": "fixture", "id": pid, "instance": instance} for pid in ("one", "two")]
+    monkeypatch.setattr(AB, "NOW", {})
+    monkeypatch.setattr(AB, "published_methods", counted)
+    monkeypatch.setattr(AB, "problems", lambda *args: tasks)
+    monkeypatch.setattr(AB, "Pool", ThreadPool)
+    path = tmp_path / "re5.jsonl"
+    args = ["exp=RE5", "sets=fixture", "methods=mtda,dfm", "sims=1", f"out={path}"]
+    AB.main(args)
+    assert calls == 1
+    original = path.read_bytes()
+    rows = [json.loads(line) for line in original.splitlines()]
+    assert len(rows) == 2
+    for row in rows:
+        assert row["opts"]["methods"] == row["run"]["options"]["methods"] == "dfm,mtda"
+        assert list(row["producers"]) == ["dfm", "mtda", "search"]
+    AB.main(args)
+    assert calls == 2
+    assert path.read_bytes() == original
+
+
+@pytest.mark.parametrize(
+    ("status", "producers", "dags"),
+    [
+        ("run", {**RE6_FAILED, "search": None}, {}),
+        ("run", {**RE6_FAILED, "share": []}, {}),
+        ("run", RE6_FAILED, {"search": {"graph": 1}}),
+        ("impossible", {"share": {"status": "ok", "cost": 67}}, {"share": {"graph": 1}}),
+        ("unsupported", RE6_FAILED, {}),
+        ("unsupported", {}, {"search": {"graph": 1}}),
+    ],
+)
+def test_re6_rejects_contradictions_before_write_resume_or_summary(
+    tmp_path: Path, status: str, producers: dict[str, Any], dags: dict[str, Any]
+) -> None:
+    opts = {"ms": "2"}
+    run = {"exp": "RE6", "commit": "fixture", "options": opts}
+    row = dict(
+        exp="RE6",
+        set="demo",
+        id="case",
+        mode="free",
+        M=2,
+        status=status,
+        reason="fixture",
+        producers=producers,
+        dags=dags,
+        run=run,
+        commit="fixture",
+    )
+    path = tmp_path / "re6.jsonl"
+    with pytest.raises(RuntimeError, match="not written"):
+        AB.write_problem(path, [row], "RE6", opts, {})
+    assert not path.exists()
+    original = write(path, [row])
+    with pytest.raises(ValueError, match="malformed record"):
+        AB.resume(path, run, opts)
+    with pytest.raises(ValueError, match="invalid RE6 record"):
+        AB.summarise(path)
+    assert path.read_text() == original
+
+
+def test_re6_planner_only_records_respect_search_option(tmp_path: Path) -> None:
+    opts = {"ms": "2", "search": "0"}
+    run = {"exp": "RE6", "commit": "fixture", "options": opts}
+    path = tmp_path / "re6.jsonl"
+    row = dict(
+        exp="RE6",
+        set="demo",
+        id="case",
+        mode="free",
+        M=2,
+        status="run",
+        producers={"share": RE6_FAILED["share"]},
+    )
+    AB.write_problem(path, [row], "RE6", opts, {"run": run, "commit": "fixture"})
+    assert AB.resume(path, run, opts) == {("demo", "case")}
+    assert "share no_plan 1" in AB.summarise(path)
+    with pytest.raises(RuntimeError, match="unexpected RE6 method search"):
+        AB.write_problem(path, [{**row, "producers": RE6_FAILED}], "RE6", opts, {})
 
 
 @pytest.mark.parametrize("status", [None, "typo", "run", "unsupported", "impossible"])

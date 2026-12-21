@@ -1,6 +1,11 @@
 # MEDA Design Automation — Codebase Specification
 
-Version 0.68 · 2026-12-20
+Version 0.69 · 2026-12-21
+
+Changes in 0.69 (F-23) cover the search error in 10.5 and record checks in 12.3.
+RE6 catches `SearchNoStartError` and rejects contradictory method results on write,
+restart and summary of runs with an identity. RE5 resolves the ordered list of methods
+once per invocation and shares it with workers and record checks.
 
 Changes in 0.68 (second review of 0.67, F-22): `scripts/stage_ab.py` (12.3) checks every
 record on write and on restart: an RE6 record needs a known status (`run`, `impossible`,
@@ -2404,7 +2409,7 @@ vs number of targets; each producer has a fixed colour across all figures).
   each scaling axis.
 - For the agent goal (1.5), report gap and success rate as curves against each input axis of
   1.3, marking where the trained range ends.
-- Stage A (chip-free sample preparation, 0.65-0.68, D-110, D-113, F-21, F-22): `scripts/stage_ab.py exp=RE1..RE6`. Every
+- Stage A (chip-free sample preparation, 0.65-0.69, D-110, D-113, F-21–F-23): `scripts/stage_ab.py exp=RE1..RE6`. Every
   plan is replayed and its DAG validated before it counts; each record holds the problem as
   run (chip-free, or under its limits for the comparisons), the DAGs, exact costs and the
   commit (`+dirty` if uncommitted) and the run's identity (commit, sets, limit, costs and the
@@ -2424,9 +2429,12 @@ vs number of targets; each producer has a fixed colour across all figures).
   statuses: a mixer size is `impossible` only when proved (a target no pure stock satisfies
   within its tolerance, with a droplet larger than M), `unsupported` when the problem cannot
   be posed, else `run`, with each method's own `ok` / `no_plan` / `no_start` (only when the
-  search itself refuses because its plan-length cap cannot be sized, told by where the error
-  was raised; the root is planned once; any other error stops the run) / `timeout`; its summary
-  pairs costs only on matched successes.
+  solver raises `SearchNoStartError` because it cannot size the plan-length cap) / `timeout`.
+  Search plans the root once. Other errors stop the run. An RE6 row that skips a mixer size
+  must have a reason and no producers or graphs. For a run, each enabled method needs a
+  stats object. A missing method triggers recovery on restart. A null result, a disabled
+  method's result or a graph for a failed method stops the run. RE6 summaries check rows
+  with a run identity before aggregating and pair costs only on matched successes.
   Gaps are `(cost - L) / L` against exact search's proved bound `L` (the optimum where proved).
   A plan below a proved bound, or a fresh optimum that differs from a stored one, stops the run
   (rule 9). Light trials (`sims=`, `seconds=` overrides) are recorded as such and are not

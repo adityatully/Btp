@@ -5304,6 +5304,17 @@ independent reference (oracle, optimum, bound, validator) catches it.**
   failures on `0d99f22` pass; the seven new tests all fail on `0d99f22`. SPEC 0.68;
   `tests/analysis/test_stage_ab.py` (33).
 
+- **F-23 (2026-12-21) RE6 record contradictions and RE5 method resolution.**
+  Supersedes F-22's claim of one RE5 resolution. Five synthetic review checks failed at
+  `ff81b6b`. Write and restart each accepted both a null search result and an impossible
+  mixer size with successful results. One RE5 problem called the resolver four times.
+  SPEC 0.69 and `scripts/stage_ab.py` now reject these contradictions on write, restart
+  and summary of records with run identities. RE5 shares one ordered selection per invocation.
+  The solver raises `SearchNoStartError` (88ff179) so the runner can distinguish refusal
+  from other errors without inspecting a traceback. The five checks pass. Regression
+  coverage lives in `tests/analysis/test_stage_ab.py` and `tests/solvers/test_search.py`.
+  These checks use synthetic inputs and establish no change to benchmark results.
+
 - **Ops lessons (not for the paper):** Python stdout buffering hid a 10 h background check;
   pytest thrashed at 1,144% CPU without `OMP_NUM_THREADS=1`; parallel checks on the Mac
   overheated it (heavy jobs now run only on the workstation).

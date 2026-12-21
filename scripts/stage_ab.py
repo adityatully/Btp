@@ -85,7 +85,7 @@ from meda.solvers.base import SolveBudget, without_discards
 from meda.solvers.baselines.share import share_plan
 from meda.solvers.exact_search import ExactSearch, SearchStats, fluid_bound_heuristic
 from meda.solvers.fallback import cheapest_construction
-from meda.solvers.search import METHOD_V3, SearchSettings, SearchSolver, _Run
+from meda.solvers.search import METHOD_V3, SearchNoStartError, SearchSettings, SearchSolver
 
 ROOT = Path(__file__).resolve().parents[1]
 RE1_SETS = ("val_s3_v2", "val_s4_v2", "val_s5_v2", "heldout_combo_v2", "val_emrcm_v1")
@@ -380,18 +380,29 @@ def published_methods(opts: dict[str, str]) -> list[str]:
     return [k for k in known if k in names]
 
 
+class _RE5Options(dict[str, str]):
+    """Keep the resolved order for workers and the same CSV string for JSON records."""
+
+    def __init__(self, opts: dict[str, str], methods: list[str]) -> None:
+        self.methods = tuple(methods)
+        super().__init__(opts, methods=",".join(self.methods))
+
+
+def _method_names(opts: dict[str, str]) -> tuple[str, ...]:
+    # Direct callers of re5, run_identity and resume can also pass raw CLI options.
+    return opts.methods if isinstance(opts, _RE5Options) else tuple(published_methods(opts))
+
+
 def re5(inst: Instance) -> list[dict[str, Any]]:
     _scripts_importable()
     import bench
     from meda.solvers.baselines.paper_graph import NotApplicable, emit
 
     free = inst.without_execution_limits()
-    wanted = set(published_methods(NOW["opts"]))
     producers: dict[str, Any] = {}
     dags: dict[str, Any] = {}
-    for name, make in bench.PUBLISHED.items():
-        if name not in wanted:
-            continue
+    for name in _method_names(NOW["opts"]):
+        make = bench.PUBLISHED[name]
         t0 = CLOCK()
         try:
             plan = emit(free, make(free))
@@ -428,32 +439,15 @@ def _impossible(inst: Instance, m: int) -> str | None:
     return None
 
 
-def _refused_to_start(e: ValueError) -> bool:
-    """True when `e` is `SearchSolver`'s one refusal to start: a plain `ValueError` raised in
-    `_Run._plan_length_cap` itself (no step limit, no `max_plan_length`, and neither the
-    planner nor a construction gives a plan to size the cap from). Told apart by where it was
-    raised, so the search's own root initialization is not repeated here (no extra, untimed
-    planner call) and no message text is matched. A dedicated exception class in
-    `meda.solvers.search` would say the same more plainly; that is a change to PR #2."""
-    if type(e) is not ValueError:
-        return False
-    tb = e.__traceback__
-    while tb is not None and tb.tb_next is not None:
-        tb = tb.tb_next
-    return tb is not None and tb.tb_frame.f_code is _Run._plan_length_cap.__code__
-
-
 def _search_status(problem: Instance) -> tuple[dict[str, Any], dict[str, Any] | None]:
     """Our method's stats and graph with a `status`: `ok` (a validated plan), `timeout` (the
     CPU cap stopped it without a plan), `no_plan` (it ended without one) or `no_start` (the
-    search refused to start: `_refused_to_start`). Nothing else is caught: invalid settings or
+    search refused to start: `SearchNoStartError`). Nothing else is caught: invalid settings or
     an invalid graph stop the run (rule 9)."""
     settings = search_settings()  # invalid settings raise here, never become a status
     try:
         found = run_search(problem, settings)
-    except ValueError as e:
-        if not _refused_to_start(e):
-            raise
+    except SearchNoStartError as e:
         return {"cost": None, "status": "no_start", "reason": str(e)[:300]}, None
     st = found["stats"]
     if st["cost"] is not None:
@@ -600,7 +594,7 @@ def effective_options(exp: str, opts: dict[str, str]) -> dict[str, str]:
     for k, v in defaults.get(exp, {}).items():
         eff.setdefault(k, v)
     if exp == "RE5":  # resolved once: left out and `all` are the same run; a typo raises
-        eff["methods"] = ",".join(published_methods(opts))
+        eff["methods"] = ",".join(_method_names(opts))
     return eff
 
 
@@ -617,7 +611,7 @@ def expected_producers(exp: str, opts: dict[str, str], r: dict[str, Any]) -> set
     if exp == "RE4":
         return {"exact", "share"} | search
     if exp == "RE5":
-        return set(published_methods(opts)) | {"search"}
+        return set(_method_names(opts)) | {"search"}
     return {"share"} | search if r.get("status") == "run" else set()  # RE6
 
 
@@ -640,25 +634,42 @@ def check_record(exp: str, opts: dict[str, str], r: dict[str, Any]) -> tuple[lis
     producers = r.get("producers")
     if not isinstance(producers, dict):
         return ["no producers field"], []
+    dags = r.get("dags", {})
+    if not isinstance(dags, dict):
+        return ["invalid dags field"], []
     if exp == "RE6":
         status = r.get("status")
-        if status not in RE6_STATUSES:
-            bad.append(f"RE6 status {status!r} is not one of {sorted(RE6_STATUSES)}")
-        elif status != "run" and not r.get("reason"):
-            bad.append(f"RE6 status {status!r} without a reason")
-        for name, allowed in RE6_METHOD_STATUSES.items():
-            st = producers.get(name)
-            if st is None:
-                continue
-            if st.get("status") not in allowed:
-                bad.append(f"{name} status {st.get('status')!r} is not one of {sorted(allowed)}")
-            elif (st["status"] == "ok") != (st.get("cost") is not None):
-                bad.append(f"{name} status {st['status']!r} with cost {st.get('cost')!r}")
-    for name in sorted(expected_producers(exp, opts, r) - set(producers)):
+        if not isinstance(status, str) or status not in RE6_STATUSES:
+            return [f"RE6 status {status!r} is not one of {sorted(RE6_STATUSES)}"], []
+        if status != "run":
+            reason = r.get("reason")
+            if not isinstance(reason, str) or not reason.strip():
+                bad.append(f"RE6 status {status!r} without a reason")
+            if producers or dags:
+                bad.append(f"RE6 status {status!r} cannot have producers or graphs")
+            return bad, missing
+
+    expected = expected_producers(exp, opts, r)
+    for name in sorted(expected - set(producers)):
         missing.append(f"producer {name} missing")
-    dags = r.get("dags") or {}
+    if exp == "RE6":
+        for name in sorted((set(producers) | set(dags)) - expected):
+            bad.append(f"unexpected RE6 method {name}")
     for name, st in sorted(producers.items()):
-        if isinstance(st, dict) and st.get("cost") is not None and not dags.get(name):
+        if not isinstance(st, dict):
+            bad.append(f"producer {name} has invalid stats")
+            continue
+        has_plan = st.get("cost") is not None
+        if exp == "RE6" and name in expected:
+            allowed = RE6_METHOD_STATUSES[name]
+            method_status = st.get("status")
+            if not isinstance(method_status, str) or method_status not in allowed:
+                bad.append(f"{name} status {method_status!r} is not one of {sorted(allowed)}")
+            elif (method_status == "ok") != has_plan:
+                bad.append(f"{name} status {method_status!r} with cost {st.get('cost')!r}")
+            if not has_plan and dags.get(name) is not None:
+                bad.append(f"{name} has a graph without a plan")
+        if has_plan and not dags.get(name):
             missing.append(f"producer {name} has a plan but no graph")
     return bad, missing
 
@@ -957,6 +968,15 @@ def summarise(path: Path) -> str:
     elif exp == "RE6":
         by_m: dict[int, list[dict[str, Any]]] = defaultdict(list)
         for r in recs:
+            # Earlier files predate run identities and explicit method statuses.
+            if "run" in r:
+                record_opts = r["run"].get("options", r.get("opts", {}))
+                bad, missing = check_record("RE6", record_opts, r)
+                if bad or missing:
+                    raise ValueError(
+                        f"{path}: invalid RE6 record {(r['set'], r['id'], r['M'])}: "
+                        f"{'; '.join(bad + missing)}"
+                    )
             by_m[r["M"]].append(r)
         for m, rs in sorted(by_m.items()):
             kinds = Counter(_re6_status(r) for r in rs)
@@ -1017,7 +1037,7 @@ def main(argv: list[str]) -> None:
     costs = args.get("costs", "geometric")
     opts = {k: v for k, v in args.items() if k in OPTIONS}
     if exp == "RE5":  # resolved once here: workers, identity and checks all see this list
-        opts["methods"] = ",".join(published_methods(opts))
+        opts = _RE5Options(opts, published_methods(opts))
     out = Path(args.get("out", f"outputs/stage_ab/{exp.lower()}.jsonl"))
     out.parent.mkdir(parents=True, exist_ok=True)
     identity = run_identity(exp, sets, limit, costs, opts)
