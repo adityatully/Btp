@@ -19,7 +19,7 @@ answer, how it was settled, and the evidence (IDs like E-22 point to `notes/pape
 - The first table lists only the open questions. Keep it in sync with the sections below.
 
 *Started 2026-10-27 from the paper log (D-1–D-35, E-1–E-28, F-1–F-16), the plan and the
-chats. Last updated 2026-11-03.*
+chats. Last updated 2026-12-19 (Q-167 partly answered, E-128; Q-166, Q-167 added, D-110).*
 
 ---
 
@@ -47,7 +47,7 @@ chats. Last updated 2026-11-03.*
 | Q-165 | Does a larger MRCM budget (4x, 16x: 5.6% / 8.3% cheaper in the planner alone, E-118) or more blend partners make method-v3 cheaper at 900 s? | **Closed (E-119):** no. At 900 s MRCM budget 4x 1.003, 16x 0.991 (level; 16x overshoots to 8,382 s); blend 2 dearer on s4-s5, 8 level |
 | Q-162 | Which noise band reads J2-J7: D-98's (all of J1's runs, seeds included: up to 6.3%) or the repeats' alone (up to 0.2%)? | Waiting on the user (E-106) |
 | Q-166 | Without the storage limit, how often and how much do the planner's and the search's plans change (graphs, not only cost)? | 9.5 (RE1, RE2; D-110) |
-| Q-167 | Can chip-free optima be certified on the small sets, and how large are the gaps where not? | 9.3, 9.5 (RE4; D-110) |
+| Q-167 | Can chip-free optima be certified on the small sets, and how large are the gaps where not? | 9.5 (RE4 on e2; tiny and 7/100 done, E-128) |
 | Q-49 | How do the agent and planner compare with published heuristics? Could one be a better teacher? | 2.4 (stages 1–2), 6.3 (all) |
 | Q-148 | Do the gaps on small problems (s1 6% above optima, deep 1:1 dilutions, NFSP level) close if the search uses its leftover time? | **Closed 2026-11-15 (E-95):** no; more sims at the root cheaper on 8 of 120, gap 2.88% → 2.80%; method-v3 stays |
 | Q-101 | Has the agent been fully trained (all stages, regime chosen, 3 seeds)? | 3.5, 3.6, 5.4 |
@@ -1113,7 +1113,10 @@ heldout_combo (20 lower, 3 higher; the planner is not monotone) and almost none 
 sets. RE1 repeats it for the planner and compares graphs; RE2 for the search at equal
 simulations and equal CPU, to tell lost quality from an easier or harder search.
 
-**Q-167 Can chip-free optima be certified?** · **Open → plan 9.3, 9.5 (RE4)** (D-110,
+**Q-167 Can chip-free optima be certified?** · **Open → plan 9.5 (RE4)** (D-110,
 2026-12-19) More room means more states: on 7/100 at M = 5 exact search proves 81 at S = 2 in
 about 5 s but times out at S >= 3 (incumbent 216, root bound 67). Plan: incumbent seeded with
 the cheapest known plan, step left out of the key, timeouts reported with (U - L) / L.
+Partly answered 2026-12-19 (E-128): all 10 `tiny_exact_v1` problems certified chip-free, same
+optima (storage never bound there); 7/100 certified at 81 in 29 s once seeded with the
+storage-2 optimum. The small validation problems (RE4 on e2) remain.

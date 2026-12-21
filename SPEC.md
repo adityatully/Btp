@@ -1,6 +1,13 @@
 # MEDA Design Automation — Codebase Specification
 
-Version 0.62 · 2026-12-19
+Version 0.63 · 2026-12-19
+
+Changes in 0.63 (exact search without the chip, plan 9.3, D-110): exact search (10.2) leaves the
+step out of its key when the instance has no step limit, and takes `seeds`, extra incumbent
+plans that must replay to success (the cheapest of them and the constructions bounds the
+search). `solvers.base.without_discards(instance, plan)` (10.1) turns a plan made under the
+limits into the same graph for the chip-free problem, so a storage-limited optimum can seed the
+chip-free search. Chip-free optima on `tiny_exact_v1` equal the stored ones (paper log E-128).
 
 Changes in 0.62 (library search, plan 9.2, D-111): our method (method-v3, D-79) is a library
 solver, `meda.solvers.search.SearchSolver` (10.5), on `core.rules` directly: no environment,
@@ -1728,6 +1735,11 @@ class PlanBuilder:   # shared by the solvers and by the generators' feasibility 
 #   lower_bound: Rational | None (a proved bound on the optimum when exact search times out; 10.2)
 # status: "optimal" | "feasible" | "timeout" | "infeasible" (solvers) | "failed" (an agent
 #   episode that did not meet all demand; not a proof of infeasibility)
+
+def without_discards(instance, plan) -> tuple[Action, ...]:   # 0.63, D-110
+    """`plan`, legal for `instance`, as a plan for `instance.without_execution_limits()`: the
+    same mixes and outputs, discards dropped, droplet uids renumbered. Same graph, same cost
+    (a discarded leftover now goes to waste at the end)."""
 ```
 
 ### 10.2 Exact search (`exact_search.py`)
@@ -1757,9 +1769,12 @@ could exceed the optimum (51% ± 2% at volume 2: 66.26 against 66). Re-opening i
 whose `g` is stale is skipped), so optimality would hold even for an inconsistent heuristic.
 
 **Branch and bound.** The search starts from an incumbent plan (the cheaper of the naive and
-split-tree constructions, 10.3) and prunes
+split-tree constructions, 10.3, and, since 0.63, of any `seeds` passed to `search` or `solve`:
+plans that must replay to success on the instance, or the search raises naming it) and prunes
 any node whose `g + h` already reaches the incumbent cost; if nothing cheaper is found, the
-incumbent is proved optimal. Without it the search does not finish: cheap buffer dilutions
+incumbent is proved optimal. A chip-free search (D-110) is seeded with the optimum under the
+limits with its discards dropped (`without_discards`, 10.1) and the sharing pass's plan:
+dropping a limit only adds options, so both stay legal. Without it the search does not finish: cheap buffer dilutions
 wander into fine compositions no target needs.
 
 The pruning was added after M7 planning (it was documented but missing). It leaves the ten
@@ -1785,7 +1800,8 @@ search does not finish.
 **`include_step`** (default true) puts the step count in the key, and it is needed for
 correctness in general: with it excluded, a state settled cheaply at step 10 blocks a pricier
 arrival at step 3 that still had budget to finish, so the search can return a suboptimal cost or
-wrongly report infeasible. Set it false only when the step limit cannot bind.
+wrongly report infeasible. Set it false only when the step limit cannot bind. An instance with
+no step limit (0.63) never has the step in its key, whatever `include_step` says.
 
 **Status.** `optimal` only if the search finished; `infeasible` only if the reachable space was
 exhausted with no plan; `timeout` if a budget stopped it. The distinction matters: proving 3/10

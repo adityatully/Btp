@@ -1685,6 +1685,33 @@ Format: date · decision · alternatives considered · why · evidence.
 
 ## 4. Experiments and results
 
+### E-128 (2026-12-19) Chip-free optima can be certified on the small cases (plan 9.3)
+
+Exact search without the chip (SPEC 0.63): the step out of the key with no step limit, and
+seeds as extra incumbents (the optimum under the limits with its discards dropped, and the
+sharing pass's plan). Cloud copy (Python 3.13, 4 CPUs), branch `stage-a/exact-free` (on
+`stage-a/library-search`), CPU seconds; scratch scripts not in the repo, so the calls are
+written here: per instance `ExactSearch(w).search(inst, 60 s)` under the limits, then
+`ExactSearch(w).search(inst.without_execution_limits(), 60 s, seeds)`.
+
+| Case | Under the limits | Chip-free |
+|---|---|---|
+| `tiny_exact_v1`, 10 problems, default costs | 10 optimal, all equal to the stored optima | 10 optimal, same optima; at most 0.04 s, 120 nodes |
+| `tiny_exact_v1`, geometric costs | 10 optimal (max 1.03 s) | 10 optimal, same optima; at most 0.16 s, 474 nodes |
+| 7/100 at M = 5, S = 2, geometric | 81 optimal, 5.7 s, 6,750 nodes | seeded: 81 optimal, 29.1 s, 11,647 nodes |
+| 7/100 chip-free, no seed, 60 s | | stopped at 60.4 s with 81 and lower bound 81 (19,921 nodes) |
+
+- **Reading.** On `tiny_exact_v1` the chip-free optimum equals the stored one everywhere, but
+  that set has storage 10, which never binds there, so it is weak evidence for harder cases.
+  7/100 is the case that binds: with storage 3 or more the unseeded search had timed out at
+  216 after 25 s (D-110). Seeded with the storage-2 optimum, the chip-free search proves 81
+  in 29 s; unseeded it needs about 60 s to close the interval and then stops by the clock with
+  L = U = 81 (RE4 counts L = U as certified). So the seed matters; it is what 9.3 adds.
+- In the repo: `tests/solvers/test_exact_search.py` (the chip-free optimum equals the stored
+  one on all 10 tiny problems; a seed sets the incumbent: 7/100 with no node budget returns 81
+  with lower bound 67; a seed that does not meet demand is refused; `without_discards` keeps
+  the mixes and the cost 81). RE4 (plan 9.5) repeats the tiny run and the e2 set.
+
 ### E-126 (2026-12-08) Published methods on the opening example val_emrcm-0007
 
 For the report's opening example (user asked to compare it with published methods, not our
