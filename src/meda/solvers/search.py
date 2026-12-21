@@ -70,6 +70,10 @@ CLOCK: Callable[[], float] = time.process_time
 """CPU time of this process (D-78): other jobs on the machine do not change a run's result."""
 
 
+class SearchNoStartError(ValueError):
+    """No step limit, explicit cap or initial plan is available to bound the search."""
+
+
 @dataclass(frozen=True, slots=True)
 class SearchSettings:
     """method-v3's settings (D-79). `seconds` None = no CPU cap (stop only when the plan is
@@ -333,7 +337,7 @@ class _Run:
             return PLAN_LENGTH_FACTOR * len(self.first[0])
         made = cheapest_construction(self.instance, self.weights)
         if made is None:
-            raise ValueError(
+            raise SearchNoStartError(
                 f"instance '{self.instance.instance_id}': no step limit, and neither the planner "
                 f"nor a construction makes a plan to size the search's plan-length cap from; "
                 f"set max_plan_length"
